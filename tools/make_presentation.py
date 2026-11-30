@@ -6,6 +6,7 @@
 
   pic1_base.png + version from ps5/game/lm.h -> pic1.png
                                              -> pic.dds   (3840x2160 BC7, shipped as pic0.dds and pic1.dds)
+  assets/music/theme.wav                     -> theme.ogg (the title music the game plays; needs ffmpeg)
   assets/music/theme.wav                     -> snd0.at9  (home screen music; needs Sony's at9tool, which is not
                                                            included: pass its path or set the AT9TOOL variable)
 
@@ -180,6 +181,15 @@ def background(img):
     print("pic.dds %dx%d, PSNR %.1f dB" % (W, H, psnr))
 
 
+def title_music():
+    """theme.wav, the master, packed as Ogg Vorbis for the game itself."""
+    music = os.path.join(ROOT, "assets/music")
+    out = os.path.join(music, "theme.ogg")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", os.path.join(music, "theme.wav"), "-map_metadata", "-1", "-map", "0:a",
+                    "-fflags", "+bitexact", "-ar", "48000", "-ac", "2", "-c:a", "libvorbis", "-q:a", "5", out], check=True)
+    print("theme.ogg", os.path.getsize(out), "bytes")
+
+
 def sound(tool):
     if not tool or not os.path.isfile(tool):
         print("snd0.at9 NOT remade: no at9tool (pass its path or set AT9TOOL)")
@@ -208,4 +218,5 @@ def sound(tool):
 
 if __name__ == "__main__":
     background(stamp())
+    title_music()
     sound(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("AT9TOOL"))

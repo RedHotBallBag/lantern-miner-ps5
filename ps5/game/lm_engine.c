@@ -64,7 +64,16 @@ get_tile(struct lm_game const *g, int col, int row)
 {
     if (col < 0 || col >= GRID_COLS || row < 0 || row >= GRID_ROWS)
         return T_SOLID;
-    return (enum lm_tile)g->cavern.tiles[row][col];
+    enum lm_tile t = (enum lm_tile)g->cavern.tiles[row][col];
+    if (g->thawed) { /* ice turns to plain floor; everything else frozen is gone */
+        if (t == T_ICE)
+            return T_ONE_WAY;
+        if (t == T_MELT || t == T_THIN || t == T_ICEWALL)
+            return T_EMPTY;
+    }
+    if ((t == T_MELT || t == T_THIN) && g->crumble[row][col].state == CR_BROKEN)
+        return T_EMPTY;
+    return t;
 }
 
 static void
@@ -120,6 +129,10 @@ static void
 emit_game_over(struct lm_game *g, bool air);
 static void set_banner(struct lm_game *g, char const *title, char const *sub, double secs);
 static void lose_life(struct lm_game *g, bool air);
+static void smash_cube(struct lm_game *g);
+static bool solid_tile(enum lm_tile t) { return t == T_SOLID || t == T_ICEWALL; }
+static void enter_classic(struct lm_game *g, int number);
+static void cl_reset(struct lm_game *g);
 
 /* --------------------------------------------------------------------- water */
 
@@ -175,10 +188,10 @@ create_player(struct lm_game *g)
     struct lm_player *p = &g->player;
     double px = cv->spawn.x - 10, py = cv->spawn.y;
     memset(p, 0, sizeof(*p));
-    p->x = px;
-    p->y = py;
     p->width = 20;
     p->height = 26;
+    p->x = px;
+    p->y = py;
     p->facing = cv->spawn.x < CANVAS_W * 0.5 ? 1 : -1;
     p->can_air_jump = g->perks[PERK_FEATHERSTEP] > 0;
     p->invuln = 0.9;
@@ -187,8 +200,48 @@ create_player(struct lm_game *g)
     p->rider = -1;
     p->fall_top = py;
     for (int i = 0; i < 4; i++) {
-        p->scarf[i].x = px + 10;
-        p->scarf[i].y = py + 11;
+        p->scarf[i].x = px + p->width * 0.5;
+        p->scarf[i].y = py + p->height * 0.42;
+    }
+}
+
+void
+lm_reset_foes(struct lm_game *g)
+{
+    g->n_enemies = g->cavern.n_enemies;
+    for (int i = 0; i < g->n_enemies; i++) {
+        struct lm_enemy *e = &g->enemies[i];
+        struct lm_enemy_spawn const *sp = &g->cavern.enemies[i];
+        memset(e, 0, sizeof(*e));
+        e->s = *sp;
+        e->vx = (sp->kind == EN_BEETLE || sp->kind == EN_GLOW_BAT || sp->kind == EN_CHARGER || sp->kind == EN_PENGUIN) ? sp->speed * sp->direction : 0;
+        e->vy = sp->kind == EN_PISTON ? sp->speed * sp->direction : 0;
+        e->width = (sp->kind == EN_BEETLE || sp->kind == EN_CHARGER) ? 24 : 22;
+        e->height = (sp->kind == EN_BEETLE || sp->kind == EN_CHARGER) ? 20 : 22;
+        if (sp->kind == EN_PENGUIN) {
+            e->width = 24;
+            e->height = 26;
+        } else if (sp->kind == EN_SNOWMAN) {
+            e->width = 24;
+            e->height = 30;
+        } else if (sp->kind == EN_ICICLE) {
+            e->width = 16;
+            e->height = 24;
+        }
+        if (g->classic) { /* the original's frame: twelve or ten pixels by sixteen, a beetle being squatter */
+            e->width = (sp->kind == EN_BEETLE ? 12 : 10) * CLASSIC_PX;
+            e->height = (sp->kind == EN_BEETLE ? 11 : 16) * CLASSIC_PX;
+            e->s.y = sp->y + 16 * CLASSIC_PX - e->height;
+        }
+        e->timer = sp->kind == EN_SPITTER ? 1.2 + lm_fmod(sp->phase, 1.4) : 0;
+        e->anchor_x = sp->x;
+        e->anchor_y = sp->y;
+        if (sp->kind == EN_SNOWMAN)
+            e->cooldown = 1.5 + lm_fmod(sp->phase, 1.2);
+        if (sp->kind == EN_FISH) {
+            e->s.y = NO_WATER; /* out of sight until it leaps */
+            e->timer = 1.4 + lm_fmod(sp->phase, 2.0);
+        }
     }
 }
 
@@ -198,7 +251,10 @@ load_cavern(struct lm_game *g, int depth)
     /* the chest is rolled afresh every time, so it is never the same old one */
     char luck[64];
     snprintf(luck, sizeof(luck), "%s::%d", g->seed, (int)(lm_rand(g) * 1000000));
-    lm_generate_cavern(luck, depth, &g->cavern);
+    if (g->classic)
+        lm_build_classic(g->classic - 1, &g->cavern);
+    else
+        lm_generate_cavern(luck, depth, &g->cavern);
     memset(g->power_time, 0, sizeof(g->power_time));
     if (g->chest_taken == depth)
         for (int i = 0; i < g->cavern.n_collect; i++)
@@ -213,6 +269,8 @@ load_cavern(struct lm_game *g, int depth)
         if (g->cavern.collect[i].kind == COL_RELIC && (g->paid >> i & 1))
             g->cavern.collect[i].collected = true;
     create_player(g);
+    if (g->classic)
+        cl_reset(g);
     if (g->powers[PU_LANTERN_SHIELD] > 0) {
         g->player.has_shield = true; /* the Lantern Shield renews for a few caverns, then runs out */
         g->powers[PU_LANTERN_SHIELD] -= 1;
@@ -221,26 +279,10 @@ load_cavern(struct lm_game *g, int depth)
         g->player.has_shield = true;
         g->next_shield = false;
     }
-    g->n_enemies = g->cavern.n_enemies;
-    for (int i = 0; i < g->n_enemies; i++) {
-        struct lm_enemy *e = &g->enemies[i];
-        struct lm_enemy_spawn const *sp = &g->cavern.enemies[i];
-        memset(e, 0, sizeof(*e));
-        e->s = *sp;
-        e->vx = (sp->kind == EN_BEETLE || sp->kind == EN_GLOW_BAT || sp->kind == EN_CHARGER) ? sp->speed * sp->direction : 0;
-        e->vy = sp->kind == EN_PISTON ? sp->speed * sp->direction : 0;
-        e->width = (sp->kind == EN_BEETLE || sp->kind == EN_CHARGER) ? 24 : 22;
-        e->height = (sp->kind == EN_BEETLE || sp->kind == EN_CHARGER) ? 20 : 22;
-        e->timer = sp->kind == EN_SPITTER ? 1.2 + lm_fmod(sp->phase, 1.4) : 0;
-        e->anchor_x = sp->x;
-        e->anchor_y = sp->y;
-        if (sp->kind == EN_FISH) {
-            e->s.y = NO_WATER; /* out of sight until it leaps */
-            e->timer = 1.4 + lm_fmod(sp->phase, 2.0);
-        }
-    }
+    lm_reset_foes(g);
     g->n_proj = 0;
     memset(g->crumble, 0, sizeof(g->crumble));
+    g->thawed = false;
     g->n_movers = g->cavern.n_movers;
     memcpy(g->movers, g->cavern.movers, sizeof(g->movers));
     lm_reset_water(g);
@@ -330,6 +372,7 @@ lm_start_run(struct lm_game *g, char const *seed)
     g->events = 0;
     clear_inputs(g);
     g->practice = false;
+    g->classic = 0;
     load_cavern(g, 1);
     set_banner(g, g->cavern.name, g->cavern.hint, 1.8);
     g->running = true;
@@ -353,6 +396,28 @@ lm_start_practice(struct lm_game *g, int depth, bool stocked)
     g->depth = depth;
     load_cavern(g, depth);
     set_banner(g, g->cavern.name, g->cavern.hint, 1.8);
+}
+
+static void
+enter_classic(struct lm_game *g, int number)
+{
+    char t[128];
+    g->classic = number;
+    g->paid = 0;
+    load_cavern(g, 1);
+    g->max_hearts = g->hearts = 1;
+    snprintf(t, sizeof(t), "Classic %02d \xc2\xb7 %s", g->classic, g->cavern.name);
+    set_banner(g, t, g->cavern.hint, 1.8);
+}
+
+void
+lm_start_classic(struct lm_game *g, int number)
+{
+    lm_start_run(g, "CLASSIC");
+    g->practice = true;
+    g->flawless = false;
+    g->lives = CLASSIC_LIVES;
+    enter_classic(g, number < 1 ? 1 : number > lm_classic_count() ? lm_classic_count() : number);
 }
 
 void
@@ -449,7 +514,7 @@ lm_shop_unlock_at(int item)
         return 2;
     case SHOP_STARLIGHT_MAGNET: case SHOP_BRASS_LANTERN: case SHOP_FEATHERSTEP:
         return 3;
-    case SHOP_CLOCKWORK_SLOW: case SHOP_EXTRA_HEARTH: case SHOP_CHRONOMETER:
+    case SHOP_CLOCKWORK_SLOW: case SHOP_EXTRA_HEARTH: case SHOP_CHRONOMETER: case SHOP_GRIP_BOOTS:
         return 4;
     default:
         return 1;
@@ -643,7 +708,7 @@ resolve_horizontal(struct lm_game *g, struct lm_player *p, double total_vx)
     if (total_vx > 0) {
         int right_col = (int)lm_floor((p->x + p->width) / TILE_SIZE);
         for (int r = top_row; r <= bot_row; r++) {
-            if (get_tile(g, right_col, r) == T_SOLID) {
+            if (solid_tile(get_tile(g, right_col, r))) {
                 p->x = right_col * TILE_SIZE - p->width - 0.01;
                 p->vx = 0;
                 break;
@@ -652,7 +717,7 @@ resolve_horizontal(struct lm_game *g, struct lm_player *p, double total_vx)
     } else if (total_vx < 0) {
         int left_col = (int)lm_floor(p->x / TILE_SIZE);
         for (int r = top_row; r <= bot_row; r++) {
-            if (get_tile(g, left_col, r) == T_SOLID) {
+            if (solid_tile(get_tile(g, left_col, r))) {
                 p->x = (left_col + 1) * TILE_SIZE + 0.01;
                 p->vx = 0;
                 break;
@@ -683,7 +748,7 @@ resolve_vertical(struct lm_game *g, struct lm_player *p, double prev_bottom)
     if (p->vy < 0) {
         int top_row = (int)lm_floor(p->y / TILE_SIZE);
         for (int c = left_col; c <= right_col; c++) {
-            if (get_tile(g, c, top_row) == T_SOLID) {
+            if (solid_tile(get_tile(g, c, top_row))) {
                 p->y = (top_row + 1) * TILE_SIZE + 0.01;
                 p->vy = 0;
                 break;
@@ -693,16 +758,17 @@ resolve_vertical(struct lm_game *g, struct lm_player *p, double prev_bottom)
         int foot_row = (int)lm_floor((p->y + p->height) / TILE_SIZE);
         for (int c = left_col; c <= right_col; c++) {
             enum lm_tile tile = get_tile(g, c, foot_row);
-            if (tile == T_EMPTY || tile == T_BRAMBLE || tile == T_PIT)
+            if (tile == T_EMPTY || tile == T_BRAMBLE || tile == T_PIT || tile == T_ICICLE)
                 continue;
             if (tile == T_CRUMBLE && c >= 0 && c < GRID_COLS && foot_row >= 0 && foot_row < GRID_ROWS &&
                 g->crumble[foot_row][c].state == CR_BROKEN)
                 continue;
             double tile_top = foot_row * TILE_SIZE;
-            if (tile == T_SOLID || prev_bottom <= tile_top + 7) {
+            if (solid_tile(tile) || prev_bottom <= tile_top + 7) {
                 p->y = tile_top - p->height;
                 p->vy = 0;
                 p->grounded = true;
+                p->on_ice = tile == T_ICE;
                 if (tile == T_CONVEYOR_LEFT) p->on_conveyor = -1;
                 else if (tile == T_CONVEYOR_RIGHT) p->on_conveyor = 1;
                 else if (tile == T_CRUMBLE) trigger_crumble(g, c, foot_row);
@@ -724,6 +790,8 @@ damage_player(struct lm_game *g, double source_x, double source_y)
     int knock = px < source_x ? -1 : 1;
     (void)source_y;
 
+    if (p->frozen > 0)
+        smash_cube(g);
     p->climbing = false; /* a hit knocks you off a ladder */
     g->hurt_depth = g->depth;
 
@@ -759,6 +827,44 @@ damage_player(struct lm_game *g, double source_x, double source_y)
     return false;
 }
 
+static void
+smash_cube(struct lm_game *g)
+{
+    struct lm_player *p = &g->player;
+    p->frozen = 0;
+    p->frost_grace = FREEZE_GRACE;
+    lm_audio_smash();
+    spawn_burst(g, p->x + p->width * 0.5, p->y + p->height * 0.5, 18, 0xbdefff, 160);
+    rumble(g, 0.4, 0.12);
+}
+
+/* A snowman's frost. Returns false if it passes by: the miner is already frozen or only just thawed. */
+static bool
+freeze_player(struct lm_game *g)
+{
+    struct lm_player *p = &g->player;
+    double px = p->x + p->width * 0.5;
+    if (p->frozen > 0 || p->frost_grace > 0)
+        return false;
+    if (p->has_shield) {
+        p->has_shield = false;
+        p->frost_grace = FREEZE_GRACE;
+        lm_audio_hurt(true);
+        spawn_burst(g, px, p->y + p->height * 0.5, 16, 0xf5a623, 150);
+        spawn_float(g, px, p->y - 8, "WARD MELTED IT!", 0xf5a623);
+        return true;
+    }
+    p->frozen = FREEZE_TIME;
+    p->vx = 0;
+    p->vy = lm_max(0, p->vy);
+    p->climbing = false;
+    lm_audio_freeze();
+    spawn_burst(g, px, p->y + p->height * 0.5, 14, 0xbdefff, 90);
+    spawn_float(g, px, p->y - 10, "FROZEN!", 0x9eeaff);
+    rumble(g, 0.6, 0.25);
+    return true;
+}
+
 /* Water costs a heart (or the ward) and throws the miner back up to land somewhere dry, or not. A raft keeps the
    feet dry until it has gone right under. */
 static bool
@@ -777,6 +883,8 @@ check_pit(struct lm_game *g, struct lm_player *p)
     if (p->vy < 0)
         return true; /* already on the way out */
     double vx = p->vx;
+    bool sunk = p->rider >= 0 && g->movers[p->rider].raft;
+    spawn_float(g, cx, p->y - 28, sunk ? "RAFT SANK!" : "SPLASH!", 0x22e4f5);
     spawn_burst(g, cx, p->y + p->height, 18, lm_biomes[g->cavern.biome].accent_spec, 170);
     lm_audio_splash();
     if (p->bouncing || p->invuln <= 0)
@@ -823,11 +931,12 @@ power_slow(struct lm_game const *g)
 static void
 update_scarf(struct lm_game const *g, struct lm_player *p, double dt)
 {
-    p->scarf[0].x = p->x + p->width * 0.5 - p->facing * 4;
-    p->scarf[0].y = p->y + 11;
+    double k = p->height / 26;
+    p->scarf[0].x = p->x + p->width * 0.5 - p->facing * 4 * k;
+    p->scarf[0].y = p->y + 11 * k;
     for (int i = 1; i < 4; i++) {
-        double tx = p->scarf[i - 1].x - p->facing * 4.2;
-        double ty = p->scarf[i - 1].y + 0.8 + lm_sin(g->elapsed * 9 + i) * 1.1;
+        double tx = p->scarf[i - 1].x - p->facing * 4.2 * k;
+        double ty = p->scarf[i - 1].y + (0.8 + lm_sin(g->elapsed * 9 + i) * 1.1) * k;
         p->scarf[i].x += (tx - p->scarf[i].x) * lm_min(1, dt * 18);
         p->scarf[i].y += (ty - p->scarf[i].y) * lm_min(1, dt * 18);
     }
@@ -903,6 +1012,7 @@ land_on_movers(struct lm_game *g, struct lm_player *p, double prev_bottom)
             p->vy = 0;
             p->grounded = true;
             p->on_conveyor = 0;
+            p->on_ice = m->icy;
             p->rider = i;
             return;
         }
@@ -962,7 +1072,7 @@ update_climb(struct lm_game *g, struct lm_player *p, double dt)
         footing = false;
         for (int c = (int)lm_floor((p->x + 2) / TILE_SIZE); c <= (int)lm_floor((p->x + p->width - 2) / TILE_SIZE); c++) {
             enum lm_tile t = get_tile(g, c, row);
-            if (t != T_EMPTY && t != T_BRAMBLE && t != T_PIT && !(t == T_CRUMBLE && g->crumble[row][c].state == CR_BROKEN))
+            if (t != T_EMPTY && t != T_BRAMBLE && t != T_PIT && t != T_ICICLE && !(t == T_CRUMBLE && g->crumble[row][c].state == CR_BROKEN))
                 footing = true;
         }
         if (footing)
@@ -1020,10 +1130,23 @@ update_player(struct lm_game *g, double dt)
     if (g->in_right) move_dir += 1;
     if (p->muddle > 0)
         move_dir = -move_dir;
+    if (p->frozen > 0) {
+        p->frozen -= dt;
+        if (p->frozen <= 0)
+            smash_cube(g);
+    } else {
+        p->frost_grace = lm_max(0, p->frost_grace - dt);
+    }
+    if (p->frozen > 0) { /* shut in the cube: no steering, jumping or climbing, but still falling */
+        move_dir = 0;
+        p->vx = 0;
+        p->jump_buffer = 0;
+        p->climbing = false;
+    }
     if (move_dir != 0)
         p->facing = move_dir > 0 ? 1 : -1;
 
-    if (update_climb(g, p, dt)) {
+    if (p->frozen <= 0 && update_climb(g, p, dt)) {
         p->fall_top = p->y;
         g->prev_jump = g->in_jump;
         update_scarf(g, p, dt);
@@ -1033,7 +1156,8 @@ update_player(struct lm_game *g, double dt)
 
     double max_speed = MOVE_SPEED * (1 + cleats * 0.12) * (p->lead > 0 ? LEAD_SPEED : 1);
     double target_vx = move_dir * max_speed;
-    double accel = p->grounded ? MOVE_ACCEL_GROUND : MOVE_ACCEL_AIR;
+    double accel = !p->grounded ? MOVE_ACCEL_AIR
+                   : p->on_ice && g->perks[PERK_GRIP_BOOTS] <= 0 ? ICE_ACCEL : MOVE_ACCEL_GROUND;
     if (p->vx < target_vx)
         p->vx = lm_min(target_vx, p->vx + accel * dt);
     else if (p->vx > target_vx)
@@ -1098,6 +1222,7 @@ update_player(struct lm_game *g, double dt)
     p->y += p->vy * dt;
     p->grounded = false;
     p->on_conveyor = 0;
+    p->on_ice = false;
     p->rider = -1;
     resolve_vertical(g, p, prev_bottom);
     land_on_movers(g, p, prev_bottom);
@@ -1130,12 +1255,82 @@ update_player(struct lm_game *g, double dt)
     check_hazards(g, p);
 }
 
+/* One tile of ice that gives way under a miner. `limit` is how long it takes; `stood` whether there are boots on
+   it (or, for a melting ledge, on any part of it). */
+static void
+wear_ice(struct lm_game *g, int c, int r, bool stood, double limit, double refreeze, double dt)
+{
+    struct lm_crumble *cs = &g->crumble[r][c];
+    struct lm_player const *p = &g->player;
+    double x = c * TILE_SIZE, y = r * TILE_SIZE;
+    if (cs->state == CR_BROKEN) {
+        bool in_the_way = p->x + p->width > x && p->x < x + TILE_SIZE && p->y + p->height > y && p->y < y + 12;
+        cs->timer -= dt;
+        if (cs->timer <= 0 && !stood && !in_the_way) {
+            cs->state = CR_NONE;
+            cs->timer = 0;
+            spawn_burst(g, x + TILE_SIZE * 0.5, y + 6, 4, 0xe8fbff, 35);
+        }
+        return;
+    }
+    cs->max_shake = limit;
+    if (stood) {
+        if (cs->state != CR_SHAKING && g->cavern.tiles[r][c] == T_THIN)
+            lm_audio_tinkle();
+        cs->state = CR_SHAKING;
+        cs->timer += dt;
+        if (cs->timer >= limit) {
+            cs->state = CR_BROKEN;
+            cs->timer = refreeze;
+            lm_audio_crumble();
+            spawn_burst(g, x + TILE_SIZE * 0.5, y + 6, 8, 0xbdefff, 85);
+        }
+    } else if (cs->state == CR_SHAKING) {
+        cs->timer -= dt * 0.5; /* it freezes up again, slowly */
+        if (cs->timer <= 0) {
+            cs->state = CR_NONE;
+            cs->timer = 0;
+        }
+    }
+}
+
+static void
+update_ice(struct lm_game *g, double dt)
+{
+    struct lm_player const *p = &g->player;
+    if (g->thawed)
+        return;
+    int foot = p->grounded && p->rider < 0 && !p->climbing ? (int)lm_floor((p->y + p->height + 1) / TILE_SIZE) : -1;
+    for (int r = 0; r < GRID_ROWS; r++) {
+        for (int c = 0; c < GRID_COLS; c++) {
+            int t = g->cavern.tiles[r][c];
+            if (t == T_THIN) {
+                bool stood = r == foot && p->x + p->width - 2 > c * TILE_SIZE && p->x + 2 < (c + 1) * TILE_SIZE;
+                wear_ice(g, c, r, stood, THIN_TIME, THIN_REFREEZE, dt);
+            } else if (t == T_MELT) {
+                int end = c; /* a whole ledge melts together, from both ends inwards */
+                while (end + 1 < GRID_COLS && g->cavern.tiles[r][end + 1] == T_MELT)
+                    end++;
+                bool stood = r == foot && p->x + p->width - 2 > c * TILE_SIZE && p->x + 2 < (end + 1) * TILE_SIZE;
+                for (int k = c; k <= end; k++) {
+                    int in = k - c < end - k ? k - c : end - k;
+                    wear_ice(g, k, r, stood, MELT_BASE + MELT_STEP * in, MELT_REFREEZE, dt);
+                }
+                c = end;
+            }
+        }
+    }
+}
+
 static void
 update_crumbles(struct lm_game *g, double dt)
 {
+    update_ice(g, dt);
     for (int r = 0; r < GRID_ROWS; r++) {
         for (int c = 0; c < GRID_COLS; c++) {
             struct lm_crumble *cs = &g->crumble[r][c];
+            if (g->cavern.tiles[r][c] != T_CRUMBLE)
+                continue;
             if (cs->state == CR_SHAKING) {
                 cs->timer -= dt;
                 if (cs->timer <= 0) {
@@ -1153,6 +1348,17 @@ update_crumbles(struct lm_game *g, double dt)
             }
         }
     }
+}
+
+static void
+shatter_icicle(struct lm_game *g, struct lm_enemy *e)
+{
+    spawn_burst(g, e->s.x + e->width * 0.5, e->s.y + e->height, 10, 0xbdefff, 110);
+    lm_audio_smash();
+    e->is_charging = false;
+    e->telegraph = 0;
+    e->cooldown = ICICLE_REGROW;
+    e->s.y = -200; /* out of sight until it has grown back */
 }
 
 static void
@@ -1178,6 +1384,95 @@ update_enemies(struct lm_game *g, double dt)
         }
 
         switch (s->kind) {
+        case EN_PENGUIN: /* waits, flaps, then slides the length of its ledge on its front */
+            if (!e->is_charging && e->height < 26) { /* up again, even if knocked out of the slide */
+                e->height = 26;
+                s->y = e->anchor_y;
+            }
+            if (e->is_charging) {
+                s->x += s->direction * s->speed * PENGUIN_SLIDE * step_dt;
+                if ((s->direction < 0 && s->x <= s->min_x) || (s->direction > 0 && s->x >= s->max_x)) {
+                    s->x = s->direction < 0 ? s->min_x : s->max_x;
+                    s->direction = -s->direction;
+                    e->is_charging = false;
+                    e->height = 26;
+                    s->y = e->anchor_y;
+                    e->timer = 0;
+                }
+            } else if (e->telegraph > 0) {
+                e->telegraph -= step_dt;
+                if (e->telegraph <= 0) {
+                    e->is_charging = true;
+                    e->height = 16;
+                    s->y = e->anchor_y + 10;
+                    lm_audio_spark();
+                }
+            } else {
+                if ((s->direction < 0 && s->x <= s->min_x + 1) || (s->direction > 0 && s->x >= s->max_x - 1))
+                    s->direction = -s->direction;
+                e->timer += step_dt;
+                if (e->timer > PENGUIN_REST)
+                    e->telegraph = PENGUIN_WARNING;
+            }
+            break;
+        case EN_SNOWMAN: {
+            double mx = s->x + e->width * 0.5, my = s->y + 12;
+            if (e->telegraph > 0) {
+                e->telegraph -= step_dt;
+                if (e->telegraph <= 0 && g->n_proj < LM_MAX_PROJ) {
+                    struct lm_projectile *pr = &g->proj[g->n_proj++];
+                    pr->x = mx + s->direction * 14;
+                    pr->y = my;
+                    pr->vx = s->direction * FROST_SPEED;
+                    pr->vy = 0;
+                    pr->radius = 7;
+                    pr->color = 0xbdefff;
+                    pr->life = 2.6;
+                    pr->frost = true;
+                    e->cooldown = SNOWMAN_REST;
+                    lm_audio_spark();
+                }
+            } else {
+                if (e->cooldown > 0)
+                    e->cooldown -= step_dt;
+                s->direction = pcx >= mx ? 1 : -1;
+                if (e->cooldown <= 0 && lm_fabs(pcx - mx) < 330 && lm_fabs(pcy - my) < 24) {
+                    e->telegraph = SNOWMAN_WARNING;
+                    lm_audio_tinkle();
+                }
+            }
+            break;
+        }
+        case EN_ICICLE:
+            if (e->cooldown > 0) { /* growing back */
+                e->cooldown -= step_dt;
+                if (e->cooldown <= 0)
+                    s->y = e->anchor_y;
+                continue;
+            }
+            if (e->is_charging) {
+                e->vy += 720 * step_dt;
+                s->y += e->vy * step_dt;
+                double tip = s->y + e->height;
+                enum lm_tile under = get_tile(g, (int)lm_floor((s->x + e->width * 0.5) / TILE_SIZE),
+                                              (int)lm_floor(tip / TILE_SIZE));
+                if ((under != T_EMPTY && under != T_BRAMBLE && under != T_PIT) || tip > g->water_y) {
+                    shatter_icicle(g, e);
+                    continue;
+                }
+                break;
+            }
+            if (e->telegraph > 0) {
+                e->telegraph -= step_dt;
+                if (e->telegraph <= 0) {
+                    e->is_charging = true;
+                    e->vy = 0;
+                }
+            } else if (!g->thawed && pcy > s->y + e->height && lm_fabs(pcx - (s->x + e->width * 0.5)) < 42) {
+                e->telegraph = ICICLE_WARNING;
+                lm_audio_tinkle();
+            }
+            continue; /* harmless while it hangs */
         case EN_BEETLE:
             if (e->telegraph > 0) {
                 e->telegraph -= step_dt;
@@ -1253,6 +1548,7 @@ update_enemies(struct lm_game *g, double dt)
                     pr->radius = 5;
                     pr->color = 0xf43fa5;
                     pr->life = 4.5;
+                    pr->frost = false;
                 }
                 lm_audio_spark();
             }
@@ -1397,15 +1693,22 @@ update_enemies(struct lm_game *g, double dt)
         }
 
         if (g->player.invuln <= 0) {
-            double pad = 4;
+            double pad = s->kind == EN_FISH ? 6 : 4;
             struct lm_player *p = &g->player;
             bool overlap = p->x + pad < s->x + e->width - pad && p->x + p->width - pad > s->x + pad &&
                            p->y + pad < s->y + e->height - pad && p->y + p->height - pad > s->y + pad;
             if (overlap) {
                 bool handled = damage_player(g, s->x + e->width / 2, s->y + e->height / 2);
-                if (handled) {
+                if (s->kind == EN_ICICLE) {
+                    shatter_icicle(g, e);
+                } else if (handled) {
                     e->stun = 2.0;
                     e->is_charging = false;
+                    if (s->kind == EN_FISH) { /* back under, to give its usual warning next time */
+                        e->stun = 0;
+                        s->y = NO_WATER;
+                        e->timer = 2.1;
+                    }
                 }
             }
         }
@@ -1426,7 +1729,7 @@ update_projectiles(struct lm_game *g, double dt)
         pr->x += pr->vx * step_dt;
         pr->y += pr->vy * step_dt;
         int col = (int)lm_floor(pr->x / TILE_SIZE), row = (int)lm_floor(pr->y / TILE_SIZE);
-        if (pr->life <= 0 || get_tile(g, col, row) == T_SOLID) {
+        if (pr->life <= 0 || solid_tile(get_tile(g, col, row))) {
             spawn_burst(g, pr->x, pr->y, 4, pr->color, 55);
             g->proj[i] = g->proj[--g->n_proj];
             continue;
@@ -1434,6 +1737,11 @@ update_projectiles(struct lm_game *g, double dt)
         if (g->player.invuln <= 0) {
             double dist = lm_hypot(pr->x - pcx, pr->y - pcy);
             if (dist < pr->radius + 9) {
+                if (pr->frost) {
+                    if (freeze_player(g))
+                        g->proj[i] = g->proj[--g->n_proj];
+                    continue;
+                }
                 damage_player(g, pr->x, pr->y);
                 g->proj[i] = g->proj[--g->n_proj];
             }
@@ -1605,6 +1913,14 @@ check_collectables(struct lm_game *g, double dt)
                 spawn_burst(g, item->x, item->y, 18, 0x22e4f5, 150);
                 spawn_float(g, item->x, item->y - 14, "GLUG GLUG GLUG", 0x22e4f5);
                 rumble(g, 0.6, 0.35);
+            } else if (item->kind == COL_VALVE) {
+                g->thawed = true;
+                g->shake_intensity = 7;
+                lm_audio_tide();
+                lm_audio_smash();
+                spawn_burst(g, item->x, item->y, 20, 0xff9f43, 150);
+                spawn_float(g, item->x, item->y - 14, "THE BIG THAW", 0xff9f43);
+                rumble(g, 0.7, 0.4);
             } else if (item->kind == COL_CHEST) {
                 open_chest(g, item);
             }
@@ -1757,7 +2073,11 @@ lose_life(struct lm_game *g, bool air)
     {
         char t[64], s[96];
         snprintf(t, sizeof(t), air ? "Lantern Out!" : "Knocked Down!");
-        snprintf(s, sizeof(s), "%d %s left \xc2\xb7 Restarting Cavern %02d", g->lives, g->lives == 1 ? "life" : "lives", g->depth);
+        if (g->classic)
+            snprintf(s, sizeof(s), "%d %s left", g->lives, g->lives == 1 ? "life" : "lives");
+        else
+            snprintf(s, sizeof(s), "%d %s left \xc2\xb7 Restarting Cavern %02d", g->lives, g->lives == 1 ? "life" : "lives",
+                     g->depth);
         set_banner(g, t, s, 1.3);
     }
     rumble(g, 0.8, 0.3);
@@ -1836,6 +2156,8 @@ update_water(struct lm_game *g, double dt)
     }
 }
 
+#include "lm_classic_engine.inc"
+
 void
 lm_step(struct lm_game *g, double dt)
 {
@@ -1876,11 +2198,16 @@ lm_step(struct lm_game *g, double dt)
         update_floats(g, dt);
         if (g->respawn_timer <= 0) {
             int shield_left = g->powers[PU_LANTERN_SHIELD];
+            bool shield_on = g->player.has_shield, charm = g->next_shield;
             g->respawn_timer = 0;
             load_cavern(g, g->depth); /* fresh cavern, full air */
             g->powers[PU_LANTERN_SHIELD] = shield_left; /* a retry does not eat shield renewals */
+            if (shield_on) { /* an unspent shield survives the fall that missed it */
+                g->player.has_shield = true;
+                g->next_shield = charm;
+            }
             g->hearts = g->max_hearts;
-            g->player.invuln = 2.0;
+            g->player.invuln = g->classic ? 0 : 2.0; /* classic caverns have no grace, and nothing to run it down */
             clear_inputs(g);
         }
         return;
@@ -1891,7 +2218,13 @@ lm_step(struct lm_game *g, double dt)
         update_motes(g, dt);
         update_particles(g, dt);
         update_floats(g, dt);
-        if (g->pending_advance <= 0) {
+        if (g->pending_advance <= 0 && g->classic && g->classic < lm_classic_count()) {
+            enter_classic(g, g->classic + 1);
+        } else if (g->pending_advance <= 0 && g->classic) {
+            g->paused = true;
+            clear_inputs(g);
+            g->events |= EV_CLASSIC_DONE;
+        } else if (g->pending_advance <= 0) {
             enter_cavern(g, g->depth + 1);
             lm_audio_update_tempo(1 + lm_min(0.24, (g->depth - 1) * 0.02));
         }
@@ -1906,6 +2239,12 @@ lm_step(struct lm_game *g, double dt)
     update_motes(g, dt);
     update_particles(g, dt);
     update_floats(g, dt);
+    if (g->classic) {
+        cl_step(g, dt);
+        if (!(g->events & EV_GAME_OVER) && !g->down && g->respawn_timer <= 0)
+            update_air(g, dt);
+        return;
+    }
     update_crumbles(g, dt);
     update_water(g, dt);
     update_movers(g, dt);
@@ -1975,7 +2314,7 @@ lm_save_run(struct lm_game const *g, FILE *f, bool in_shop)
     fprintf(f, "continues=%d\ncontinues_bought=%d\nflawless=%d\nnext_shield=%d\nshield_on=%d\n", g->continues,
             g->continues_bought, g->flawless, g->next_shield, g->player.has_shield && g->pending_advance <= 0);
     /* format 2: powers are carried or not, and a running one is not saved */
-    fprintf(f, "format=3\nhurt_depth=%d\n", g->hurt_depth);
+    fprintf(f, "format=4\nhurt_depth=%d\n", g->hurt_depth);
     fprintf(f, "relics=%d\nkeys=%d\nchest_taken=%d\nlives_bought=%d\n", g->total_relics_run, g->total_keys_run, g->chest_taken,
             g->lives_bought);
     fprintf(f, "run_start_high=%d\nrun_start_depth=%d\npaid_depth=%d\npaid=%u\n", g->run_start_high, g->run_start_depth,
@@ -2051,7 +2390,8 @@ lm_load_run(struct lm_game *g, FILE *f, bool *in_shop)
         g->run_start_depth = start_depth;
     g->paid_depth = paid_depth;
     g->paid = paid;
-    if (v[15] < 3 && depth > WORLD_SIZE) /* caverns past the first world have been rebuilt since */
+    /* caverns past the first world, then past the second, have been rebuilt since */
+    if ((v[15] < 3 && depth > WORLD_SIZE) || (v[15] < 4 && depth > 2 * WORLD_SIZE))
         g->paid_depth = g->chest_taken = 0, g->paid = 0;
     load_cavern(g, depth);
     /* loading a cavern spends shields, so put them back exactly as saved */

@@ -21,7 +21,7 @@ work="$root/build/lantern"
 title=PPSA58001
 param="$PROJ/sce_sys/param.json" # raise contentVersion with every release
 
-for f in "$archive" "$tool" "$sdk_root/bin/prospero-lld" "$PROJ/assets/art/title.jpg" "$PROJ/assets/music/theme.wav" \
+for f in "$archive" "$tool" "$sdk_root/bin/prospero-lld" "$PROJ/assets/art/title.jpg" "$PROJ/assets/music/theme.ogg" \
     "$PROJ/sce_sys/icon0.png" "$PROJ/assets/brand/pic1.png" "$PROJ/assets/brand/pic.dds" "$PROJ/assets/brand/snd0.at9"; do
     [[ -e $f ]] || { echo "missing $f" >&2; exit 2; }
 done
@@ -104,7 +104,7 @@ cp "$param" "$app/sce_sys/param.json"
 cp "$PROJ/LICENSE" "$PROJ/THIRD_PARTY_NOTICES.md" "$app/"
 cp "$PROJ"/assets/fonts/*.ttf "$PROJ"/assets/fonts/LICENSES.txt "$app/assets/fonts/"
 cp "$PROJ"/assets/art/*.jpg "$PROJ"/assets/art/*.png "$app/assets/art/"
-cp "$PROJ/assets/music/theme.wav" "$app/assets/music/"
+cp "$PROJ/assets/music/theme.ogg" "$app/assets/music/"
 # Home screen presentation, made by tools/make_presentation.py (run it after changing the version or the theme):
 # pic0.dds = background while the icon is highlighted, pic1.dds/.png = launch background, snd0.at9 = highlight music.
 cp "$PROJ/sce_sys/icon0.png" "$PROJ/assets/brand/pic1.png" "$PROJ/assets/brand/snd0.at9" "$app/sce_sys/"

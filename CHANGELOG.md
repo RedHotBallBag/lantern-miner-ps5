@@ -1,5 +1,44 @@
 # What's changed
 
+## v0.11.0 beta (Build 26)
+
+*The heating has failed. Staff are advised to wear a second hat.*
+
+**World 3: the Frost Vault**
+
+- **Ten frozen caverns**, 21 to 30, making thirty-seven in all. They are a good deal ruder than the first twenty
+- **Ice**, which has opinions about when you stop
+- **Icicles** that chime politely and then drop on you
+- **Melting ledges** that give way from both ends
+- **Frozen water**. Stand on it for the length of a short cough and in you go
+- **Icy lifts**, because ordinary lifts were too easy to stay on
+- **The Snowman**, who throws frost and shuts you in a cube of it
+- **The Assistant Manager**, a penguin. It flaps, then comes down the whole ledge on its front
+- **The boiler valve**. Thaws the lot, including several things you were standing on
+- **Air** drains faster the deeper you go, and there's more than one bottle to run for
+- **Grip Boots** at Old Barnaby's, for those who've had enough
+- **Somebody has frozen a very small computer** on a plinth. Nobody will say why
+
+**Classic Caverns**
+
+- **Three caverns from Manic Miner**, on the title menu: Central Cavern, The Cold Room and The Menagerie
+- **Played the 1983 way**: three lives, one touch, no changing your mind in mid-air
+- **Your saved run is left alone.** Nothing in there is saved or scored
+
+**Put right**
+
+- **Guardians have been told to get off the keys.** Several were sitting on them, or dangling over them with nowhere
+  else to go
+- **A shield you hadn't used** now stays with you when you go back for another try
+- **Falling in** says so: SPLASH, or RAFT SANK. The fish would like it noted that it wasn't always them
+- **Leaping fish** have to get a little closer before it counts, and one bounced off your shield now goes home and
+  warns you properly next time
+- **The title menu** explains itself when you point at it
+- **A new loading picture.** The miner has been photographed in a hurry, with a penguin
+- **The download** is little over half the size. The tune is the same length
+
+Your save carries over. If you were past cavern 20, you'll find it has frozen.
+
 ## v0.10.0 beta (Build 19)
 
 *The lower workings have flooded. Management describes this as a feature.*

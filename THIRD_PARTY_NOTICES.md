@@ -17,7 +17,7 @@ them on unchanged as part of the game. The buy me a coffee code and logo are onl
 | Audio output approach | [PS5SX2](https://github.com/Swordpdf/PS5SX2) | GPL-3.0 |
 | Controller handling approach | ROM Vault, from ps5-native-app-boilerplate by BlackBearReloaded | GPL-3.0-or-later |
 | BC7 texture encoder in `tools/make_presentation.py` | My own FurrySXDumper | GPL-3.0-or-later here |
-| `ps5/gfx/third_party/stb_image.h`, `stb_truetype.h` | [Sean Barrett](https://github.com/nothings/stb) | MIT or public domain |
+| `ps5/gfx/third_party/stb_image.h`, `stb_truetype.h`, `stb_vorbis.c` (1.22) | [Sean Barrett](https://github.com/nothings/stb) | MIT or public domain |
 
 ## Built into the released game
 

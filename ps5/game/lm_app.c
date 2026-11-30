@@ -222,7 +222,20 @@ start_run(struct app *a)
 static void open_shop(struct app *a);
 static void open_help(struct app *a);
 
-/* Back to the list after a test run, with the real records put back. */
+static void
+start_classic(struct app *a, int number)
+{
+    lm_start_classic(&a->g, number);
+    a->jump_lock = true;
+    a->run_t0 = a->now - 100; /* no controls card over the top of the cavern */
+    a->over_pending = false;
+    a->run_active = true;
+    go(a, SC_PLAY);
+}
+
+static void to_title(struct app *a);
+
+/* Out of a test run or a classic cavern, with the real records put back. */
 static void
 leave_practice(struct app *a)
 {
@@ -232,7 +245,10 @@ leave_practice(struct app *a)
     a->g.events = 0;
     lm_set_records(&a->g, a->st.high_score, a->st.best_depth);
     lm_audio_set_music_mode(MUSIC_TITLE, 1.0);
-    go(a, SC_LEVELS);
+    if (a->g.classic)
+        to_title(a);
+    else
+        go(a, SC_LEVELS);
 }
 
 static void
@@ -347,7 +363,7 @@ app_create(struct app_env const *env)
     lm_audio_init();
     {
         char p[300];
-        snprintf(p, sizeof(p), "%s/music/theme.wav", env->asset_dir);
+        snprintf(p, sizeof(p), "%s/music/theme.ogg", env->asset_dir);
         bool ok = lm_audio_load_title_track(p);
         if (env->log)
             env->log(ok ? "music: title theme %s" : "music: cannot load %s, using the synth tune", p);
@@ -487,6 +503,8 @@ process_events(struct app *a)
             a->over_pending = true;
             a->over_timer = 1.1;
         }
+        if (ev & EV_CLASSIC_DONE)
+            leave_practice(a);
         return;
     }
     if (ev & EV_CAVERN_ADVANCED) {
@@ -575,7 +593,7 @@ hintbar(struct vkr *r, int n, int const *glyphs, char const *const *labels)
 /* title-art lantern positions in the 1376x768 source image */
 static float const k_title_lanterns[7][2] = {{132, 172}, {989, 150}, {876, 202}, {1241, 168}, {463, 530}, {696, 662}, {619, 617}};
 
-enum { TM_CONTINUE, TM_NEW, TM_HELP, TM_SCORES, TM_SETTINGS, TM_LEVELS, TM_EXIT, TM_COUNT };
+enum { TM_CONTINUE, TM_NEW, TM_CLASSIC, TM_HELP, TM_SCORES, TM_SETTINGS, TM_LEVELS, TM_EXIT, TM_COUNT };
 
 /* the entry under the cursor, allowing for the ones that are not shown */
 static int
@@ -593,6 +611,7 @@ title_menu(struct app const *a, char const **labels)
     if (a->has_save)
         labels[n++] = "Continue";
     labels[n++] = a->confirm_new ? "Lose your save? Press again" : "New Game";
+    labels[n++] = "Classic Caverns";
     labels[n++] = "How to Play";
     labels[n++] = "High Scores";
     labels[n++] = "Settings";
@@ -666,7 +685,7 @@ draw_title(struct app *a, struct vkr *r, double dt)
     /* menu */
     char const *labels[TM_COUNT];
     int count = title_menu(a, labels);
-    float mx = 120, my = LM_TEST_MENU ? 524 : 548, mw = 560, mh = LM_TEST_MENU ? 52 : 56, gap = 8;
+    float mx = 120, my = LM_TEST_MENU ? 500 : 524, mw = 560, mh = LM_TEST_MENU ? 50 : 52, gap = 8;
     for (int i = 0; i < count; i++) {
         float y = my + i * (mh + gap);
         ui_button(r, mx, y, mw, mh, labels[i], sel == i, i == 0, a->menu_anim[i], t);
@@ -677,6 +696,30 @@ draw_title(struct app *a, struct vkr *r, double dt)
             else
                 vkr_tri(r, ax, y + mh / 2 - 12, ax, y + mh / 2 + 12, ax + 22, y + mh / 2, HEXA(C_AMBER, 0.8));
         }
+    }
+
+    /* what the highlighted entry does, in a card beside it */
+    {
+        static char const *const about[TM_COUNT] = {
+            [TM_CONTINUE] = "Pick up your saved run where you left off.",
+            [TM_NEW] = "A fresh run from Cavern 01, with five lives and empty pockets.",
+            [TM_CLASSIC] = ("Play the classic caverns from Manic Miner, the 1983 game that inspired this one. Nothing is "
+                            "saved, and your run is left alone."),
+            [TM_HELP] = "The job, the guardians, the hazards and Old Barnaby's shop.",
+            [TM_SCORES] = "The ten best miners, and how far down they got.",
+            [TM_SETTINGS] = "Volume, scanlines, bloom, rumble and screen shake.",
+            [TM_LEVELS] = "Jump to any cavern. Nothing is saved or scored.",
+            [TM_EXIT] = "Hang up the lantern and go back to the home screen.",
+        };
+        int entry = title_entry(a);
+        char const *text = entry == TM_NEW && a->confirm_new ? "Press again to start over. Your saved run will be lost."
+                                                              : about[entry];
+        float cw = 500, ch = entry == TM_CLASSIC ? 156 : 118, left = mx + mw + 44;
+        float mid = my + sel * (mh + gap) + mh / 2;
+        float y = (float)lm_clamp(mid - ch / 2, my - 24, 1000 - ch);
+        ui_panel(r, left, y, cw, ch, 16, 0.92f);
+        vkr_tri(r, left - 18, mid, left + 1, mid - 14, left + 1, mid + 14, HEX(C_AMBER));
+        ui_paragraph(r, VKR_SANS, 27, left + 28, y + 22, cw - 56, 38, HEX(0xe6dccb), text);
     }
 
     /* best scores */
@@ -740,12 +783,18 @@ draw_hud(struct app *a, struct vkr *r)
     /* top band over the cavern's ceiling course */
     vkr_rect_grad(r, 0, 0, VKR_W, 78, HEXA(0x08060c, 0.82), HEXA(0x08060c, 0.0));
     float lx = 52;
-    snprintf(b, sizeof(b), "Cavern %02d", g->depth);
+    if (g->classic)
+        snprintf(b, sizeof(b), "Classic %02d", g->classic);
+    else
+        snprintf(b, sizeof(b), "Cavern %02d", g->depth);
     ui_text(r, VKR_MONO_BOLD, 27, lx, 14, HEX(C_AMBER), b);
     lx += ui_text_w(r, VKR_MONO_BOLD, 27, b) + 16;
     ui_text(r, VKR_MONO, 27, lx, 14, HEXA(C_CREAM, 0.3), "\xc2\xb7");
     lx += 30;
-    snprintf(b, sizeof(b), "World %d \xc2\xb7 %s", lm_world_of(g->depth), bio->label);
+    if (g->classic)
+        snprintf(b, sizeof(b), "The 1983 Original");
+    else
+        snprintf(b, sizeof(b), "World %d \xc2\xb7 %s", lm_world_of(g->depth), bio->label);
     ui_text(r, VKR_SANS, 22, lx, 17, HEX(C_DIM), b);
     lx += ui_text_w(r, VKR_SANS, 22, b) + 40;
 
@@ -799,8 +848,8 @@ draw_hud(struct app *a, struct vkr *r)
         ui_key_icon(r, rx - 14, 36, 26, false);
         rx -= 62;
     }
-    /* hearts */
-    for (int i = g->max_hearts - 1; i >= 0; i--) {
+    /* hearts: a classic cavern has none, as one touch is enough */
+    for (int i = g->classic ? -1 : g->max_hearts - 1; i >= 0; i--) {
         double pulse = (i + 1 == g->hearts && g->hearts == 1) ? 0.5 + 0.5 * lm_sin(t * 8) : 0.0;
         ui_heart(r, rx - 16, 36, 30, i < g->hearts, pulse);
         rx -= 38;
@@ -824,6 +873,18 @@ draw_hud(struct app *a, struct vkr *r)
         ui_text_r(r, VKR_MONO_BOLD, 22, 1868, 50, HEX(C_GREEN), b);
     }
 
+    if (g->classic) {
+        /* the old status strip: the name on yellow, then the air running out along red and green */
+        vkr_rect(r, 0, 1020, VKR_W, 30, HEX(0xd7d700));
+        ui_text_c(r, VKR_MONO_BOLD, 26, 960, 1020, HEX(0x000000), g->cavern.name);
+        vkr_rect(r, 0, 1050, 480, 30, HEX(0xd70000));
+        vkr_rect(r, 480, 1050, VKR_W - 480, 30, HEX(0x00d700));
+        ui_text(r, VKR_MONO_BOLD, 26, 20, 1050, HEX(0xffffff), "AIR");
+        float fillw = (VKR_W - 160) * (float)lm_clamp(g->air / MAX_AIR, 0, 1);
+        vkr_rect(r, 120, 1060, fillw, 10, HEX(0xffffff));
+        return;
+    }
+
     /* bottom band: Lantern Air + run meta */
     vkr_rect_grad(r, 0, 1004, VKR_W, 76, HEXA(0x08060c, 0.0), HEXA(0x08060c, 0.85));
     {
@@ -844,7 +905,7 @@ draw_hud(struct app *a, struct vkr *r)
         }
         vkr_ring(r, bx, by, bw, 18, 5, 1.5f, HEXA(C_CREAM, 0.14));
     }
-    {
+    if (!g->classic) {
         /* points over the shop count, tucked into the corner */
         int until = lm_cavern_until_shop(g);
         if (until == 0) {
@@ -934,14 +995,18 @@ draw_pause(struct app *a, struct vkr *r)
     draw_dim(r, 0.66f);
     float pw = 760, ph = 762, px = (VKR_W - pw) / 2, py = 150;
     ui_panel(r, px, py, pw, ph, 28, 0.94f);
-    snprintf(b, sizeof(b), "Cavern %02d \xc2\xb7 %s", g->depth, g->cavern.name);
+    snprintf(b, sizeof(b), "%s %02d \xc2\xb7 %s", g->classic ? "Classic" : "Cavern", g->classic ? g->classic : g->depth,
+             g->cavern.name);
     ui_text_c(r, VKR_MONO, 26, 960, py + 40, HEX(C_AMBER), b);
     ui_text_c(r, VKR_DISPLAY, 76, 960, py + 80, HEX(C_CREAM), "Lantern Paused");
     ui_spectrum_rule(r, px + 160, py + 184, pw - 320, 5, 0.9f);
     ui_text_c(r, VKR_MONO, 24, 960, py + 206, HEX(C_MUTED),
-              g->practice ? "Test run: nothing is saved" : "Your progress is saved after every cavern");
+              g->classic    ? "Classic cavern: nothing is saved, and your run is left alone"
+              : g->practice ? "Test run: nothing is saved"
+                            : "Your progress is saved after every cavern");
 
-    char const *labels[5] = {"Resume Expedition", "Settings", "Sound: On", "How to Play", g->practice ? "Back to Cavern Select" : "Save & Quit to Title"};
+    char const *labels[5] = {"Resume Expedition", "Settings", "Sound: On", "How to Play",
+                             g->classic ? "Back to Title" : g->practice ? "Back to Cavern Select" : "Save & Quit to Title"};
     for (int i = 0; i < 5; i++) {
         char lab[48];
         snprintf(lab, sizeof(lab), "%s", i == 2 ? (a->set.muted ? "Sound: Off" : "Sound: On") : labels[i]);
@@ -1334,6 +1399,12 @@ update_title(struct app *a, struct app_input const *in)
             save_all(a);
             start_run(a);
         }
+        break;
+    case TM_CLASSIC:
+        lm_audio_ui_select();
+        a->confirm_new = false;
+        save_all(a);
+        start_classic(a, 1);
         break;
     case TM_HELP:
         lm_audio_ui_select();

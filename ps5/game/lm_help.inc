@@ -6,7 +6,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-enum { HELP_BASICS, HELP_ITEMS, HELP_FOES, HELP_HAZARDS, HELP_WATER, HELP_CHESTS, HELP_SHOP, HELP_PAGES };
+enum { HELP_BASICS, HELP_ITEMS, HELP_FOES, HELP_HAZARDS, HELP_WATER, HELP_ICE, HELP_CHESTS, HELP_SHOP, HELP_PAGES };
 
 struct help_row {
     int icon; /* enum lm_icon, or HELP_WARE(shop item) */
@@ -18,7 +18,7 @@ struct help_row {
 
 static struct help_row const help_basics[] = {
     {ICON_MINER, "You", "Grab every key, then get to the open door. That's the cavern done.", C_AMBER},
-    {ICON_AIR, "Air", "It runs out as you play. Only the little bottle tops it up, and there is one per cavern.", C_CYAN},
+    {ICON_AIR, "Air", "It runs out as you play. Only the little bottles top it up. Deeper caverns drain faster.", C_CYAN},
     {ICON_FALL, "The Drop", "Fall too far and you lose a life. Ladders break a fall. So does a mid-air second jump.", C_PINK},
     {HELP_WARE(SHOP_EXTRA_LIFE), "Lives", "You start with 5, each with 2 hearts. Touching nasties costs a heart.", C_PINK},
     {HELP_WARE(SHOP_CONTINUE), "Continues", "Lose all your lives with one in hand and you restart the world. Clear a world without dying to earn one.", C_GREEN},
@@ -63,6 +63,16 @@ static struct help_row const help_water[] = {
     {ICON_FISH, "Leaping Fish", "Ripples first, then it leaps. Cross when it has dropped back in.", 0xff9f43},
 };
 
+static struct help_row const help_ice[] = {
+    {ICON_ICE, "Ice", "Slow to get going and slow to stop. Grip Boots from the shop cure it.", 0x9eeaff},
+    {ICON_ICICLE, "Icicle", "Chimes and shakes when you pass below, then falls. It grows back.", 0x9eeaff},
+    {ICON_MELT, "Melting Ledge", "Drops away from both ends while you stand on it. Keep moving.", C_CYAN},
+    {ICON_THIN, "Frozen Water", "Cracks fast underfoot, then lets you through. Never stop on it.", C_CYAN},
+    {ICON_SNOWMAN, "Snowman", "Puffs up, then lobs frost. A hit shuts you in ice for a moment. Jump it.", C_CREAM},
+    {ICON_PENGUIN, "Assistant Manager", "Flaps, then slides the whole ledge on its front. Jump over it.", C_AMBER},
+    {ICON_VALVE, "Boiler Valve", "Thaws the cavern: walls of ice vanish, but so do the melting ledges and frozen water.", 0xff9f43},
+};
+
 static struct help_row const help_chests[] = {
     {ICON_CHEST, "The Good Stuff", "A shield, tea, a power to carry or treasure. Very rarely a life or Continue.", C_GREEN},
     {ICON_CHEST, "Lead Boots", "You move at a crawl for 12 seconds.", 0xb45cff},
@@ -73,7 +83,7 @@ static struct help_row const help_chests[] = {
 
 static struct help_row const help_shop[] = {
     {HELP_WARE(SHOP_KETTLE_BREW), "Kettle Brew", "Gives back a lost heart.", C_PINK},
-    {HELP_WARE(SHOP_LANTERN_SHIELD), "Shields", "The Ward Charm and Lantern Shield soak up a hit.", C_AMBER},
+    {HELP_WARE(SHOP_LANTERN_SHIELD), "Shields", "They soak up a hit, but not a long fall or lost air.", C_AMBER},
     {HELP_WARE(SHOP_TEA_THERMOS), "Tea Thermos", "Drinks itself when your air runs out.", C_AMBER},
     {HELP_WARE(SHOP_SPRING_BOOTS), "Powers", "Square: Spring Boots. Triangle: Magnet. Circle: Slow. One use each.", C_GREEN},
     {HELP_WARE(SHOP_FEATHERSTEP), "Permanent Gear", "Slippers, lamp, cleats and more. Buy once, yours for the whole run.", C_GREEN},
@@ -90,6 +100,7 @@ static struct { char const *tab, *title; struct help_row const *rows; int n; } c
     [HELP_FOES] = {"Guardians", "The Guardians", HELP_PAGE(help_foes)},
     [HELP_HAZARDS] = {"Hazards", "Hazards and Handy Things", HELP_PAGE(help_hazards)},
     [HELP_WATER] = {"Water", "The Flooded Hollow", HELP_PAGE(help_water)},
+    [HELP_ICE] = {"Ice", "The Frost Vault", HELP_PAGE(help_ice)},
     [HELP_CHESTS] = {"Chests", "Chests: Think Twice", HELP_PAGE(help_chests)},
     [HELP_SHOP] = {"Shop", "Old Barnaby's Shop (every 5th cavern)", HELP_PAGE(help_shop)},
 };
@@ -127,7 +138,7 @@ draw_help(struct app *a, struct vkr *r)
     ui_spectrum_rule(r, 660, 118, 600, 5, 0.9f);
 
     /* page tabs */
-    float const tw = 236, gap = 12, tx = 960 - (HELP_PAGES * tw + (HELP_PAGES - 1) * gap) / 2;
+    float const tw = 210, gap = 12, tx = 960 - (HELP_PAGES * tw + (HELP_PAGES - 1) * gap) / 2;
     for (int i = 0; i < HELP_PAGES; i++) {
         float x = tx + i * (tw + gap);
         vkr_rrect(r, x, 144, tw, 52, 12, i == page ? HEX(C_AMBER) : HEXA(C_PANEL, 0.92));

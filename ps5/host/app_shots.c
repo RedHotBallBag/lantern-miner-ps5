@@ -120,9 +120,10 @@ main(int argc, char **argv)
 
     /* title */
     frames(200, 0, 0, "01_title.png"); /* past the loading splash */
-    frames(2, PAD_DOWN, 0, NULL); /* no save yet: New Game, How to Play, High Scores, Settings, Exit */
+    frames(2, PAD_DOWN, 0, NULL); /* no save yet: New Game, Classic Cavern, How to Play, High Scores, Settings, Exit */
+    frames(2, PAD_DOWN, 0, NULL);
     frames(2, PAD_CROSS, 0, NULL);
-    for (int p = 0; p < 7; p++) {
+    for (int p = 0; p < 8; p++) {
         char name[64];
         snprintf(name, sizeof(name), "02_help_%d.png", p + 1);
         frames(30, 0, 0, name);
@@ -574,6 +575,103 @@ main(int argc, char **argv)
         fprintf(stderr, "[test] practice: back on screen %d (10 = list), real save %s (%d bytes)\n", app_debug_screen(g.app),
                 strcmp(before, after) ? "CHANGED" : "untouched", (int)strlen(before));
     }
+
+    /* the classic cavern: started from the title, played to the end, and the real run left alone */
+    {
+        char path[600], before[2048] = "", after[2048] = "";
+        snprintf(path, sizeof(path), "%s/run.sav", argv[1]);
+        FILE *f = fopen(path, "r");
+        if (f) {
+            before[fread(before, 1, sizeof(before) - 1, f)] = 0;
+            fclose(f);
+        }
+        app_debug_goto(g.app, 0);
+        frames(30, 0, 0, NULL);
+        frames(2, PAD_DOWN, 0, NULL); /* a save exists: Continue, New Game, Classic Cavern */
+        frames(2, PAD_DOWN, 0, NULL);
+        frames(20, 0, 0, "w3_classic_menu.png");
+        for (int n = 0; n < 4; n++) {
+            char name[64];
+            snprintf(name, sizeof(name), "w3_menu_%d.png", n);
+            frames(2, PAD_DOWN, 0, NULL);
+            frames(20, 0, 0, name);
+        }
+        for (int n = 0; n < 4; n++) {
+            frames(2, PAD_UP, 0, NULL);
+            frames(2, 0, 0, NULL);
+        }
+        frames(2, PAD_CROSS, 0, NULL);
+        frames(150, 0, 0, "w3_classic_start.png");
+        struct lm_game *gm = game();
+        fprintf(stderr, "[test] classic: number %d, miner %.0fx%.0f at %.0f,%.0f\n", gm->classic, gm->player.width,
+                gm->player.height, gm->player.x, gm->player.y);
+        double floor = gm->player.y;
+        double top = floor;
+        for (int n = 0; n < 90; n++) {
+            frames(1, n == 0 ? PAD_CROSS : 0, n < 50 ? PAD_CROSS | PAD_RIGHT : 0, n == 22 ? "w3_classic_jump.png" : NULL);
+            if (gm->player.y < top)
+                top = gm->player.y;
+        }
+        fprintf(stderr, "[test] classic: jump climbed %.0f pixels, lives %d\n", floor - top, gm->lives);
+        for (int room = 1; room <= lm_classic_count(); room++) {
+            for (int i = 0; i < gm->cavern.n_collect; i++)
+                gm->cavern.collect[i].collected = true;
+            gm->keys_collected = gm->cavern.keys_total;
+            gm->portal_unlocked = true;
+            gm->cm.x = gm->cavern.portal.col * 8 + 2;
+            gm->cm.y = (gm->cavern.portal.row - 2) * 8;
+            gm->cm.jump = gm->cm.fall = 0;
+            frames(30, 0, 0, room == 1 ? "w3_classic_cleared.png" : NULL);
+            frames(200, 0, 0, NULL);
+            if (room < lm_classic_count()) {
+                fprintf(stderr, "[test] classic: now in cavern %d, %s\n", gm->classic, gm->cavern.name);
+                frames(60, 0, 0, room == 1 ? "w3_classic_two.png" : "w3_classic_three.png");
+            }
+        }
+        fprintf(stderr, "[test] classic: after the last portal, screen %d (0 = title)\n", app_debug_screen(g.app));
+        /* standing still runs out of lives and ends back at the title */
+        frames(2, PAD_DOWN, 0, NULL);
+        frames(2, PAD_DOWN, 0, NULL);
+        frames(2, PAD_CROSS, 0, NULL);
+        frames(30, 0, 0, NULL);
+        for (int n = 0; n < 3; n++) {
+            gm->air = 0.01;
+            frames(150, 0, 0, n == 0 ? "w3_classic_respawn.png" : NULL);
+            if (n < 2)
+                fprintf(stderr, "[test] classic: back after death %d, lives %d, miner %s\n", n + 1, gm->lives,
+                        gm->player.invuln > 0 ? "BLINKING" : "showing");
+        }
+        frames(150, 0, 0, NULL);
+        fprintf(stderr, "[test] classic: after the last life, screen %d\n", app_debug_screen(g.app));
+        f = fopen(path, "r");
+        if (f) {
+            after[fread(after, 1, sizeof(after) - 1, f)] = 0;
+            fclose(f);
+        }
+        fprintf(stderr, "[test] classic: real save %s (%d bytes)\n", strcmp(before, after) ? "CHANGED" : "untouched",
+                (int)strlen(before));
+    }
+
+    /* the Frost Vault: the debug menu, the stall that sells Grip Boots, and the thaw */
+    app_debug_goto(g.app, 10);
+    for (int n = 0; n < 28; n++) {
+        frames(2, PAD_DOWN, 0, NULL);
+        frames(1, 0, 0, NULL);
+    }
+    frames(20, 0, 0, "w4_levels.png");
+    app_debug_start(g.app, "FROST", 20);
+    game()->depth = 20;
+    game()->relic_points = 5000;
+    app_debug_goto(g.app, 3);
+    frames(30, 0, 0, "w4_shop.png");
+    app_debug_start(g.app, "FROST", 29);
+    frames(150, 0, 0, NULL);
+    game()->thawed = true;
+    frames(20, 0, 0, "w4_thawed.png");
+    app_debug_start(g.app, "FROST", 26);
+    frames(150, 0, 0, NULL);
+    game()->player.frozen = 0.5;
+    frames(3, 0, 0, "w4_frozen.png");
 
     g_audio_run = 0;
     pthread_join(audio, NULL);

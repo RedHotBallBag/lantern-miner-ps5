@@ -142,6 +142,19 @@ draw_background(struct wc const *c, struct lm_cavern const *cv, double time)
         }
     }
 
+    if (cv->biome == BIOME_FROST_LANTERN) { /* cold light, and snow getting in from somewhere */
+        for (int i = 0; i < 3; i++) {
+            double sx = 190 + i * 290 + lm_sin(time * 0.3 + i * 2.3) * 18;
+            tri(c, sx, TILE_SIZE, sx + 34, TILE_SIZE, sx - 90, CANVAS_H - TILE_SIZE, RGBA(0xcfeeff, 0.030));
+        }
+        for (int i = 0; i < 46; i++) {
+            double fall = lm_fmod(time * (16 + i % 5 * 5) + i * 71, CANVAS_H - 70.0);
+            double sx = 40 + lm_fmod(i * 127 + cv->depth * 31, CANVAS_W - 80.0) + lm_sin(time * 0.9 + i) * 9;
+            double size = 1.5 + i % 3 * 0.7;
+            fr(c, sx, TILE_SIZE + fall, size, size, RGBA(0xe8f8ff, 0.16 + 0.05 * (i % 4)));
+        }
+    }
+
     for (int i = 0; i < 14; i++) {
         double vx = 55 + lm_fmod(i * 197 + cv->depth * 43, CANVAS_W - 110);
         double vy = 55 + lm_fmod(i * 113 + cv->depth * 29, CANVAS_H - 110);
@@ -165,6 +178,145 @@ draw_ambient_lanterns(struct wc const *c, struct lm_cavern const *cv, double tim
         double flicker = 0.85 + 0.15 * lm_sin(time * 8.5 + l->sway_phase * 3);
         fr(c, lm_round(lx - 3), lm_round(ly - 5), 6, 9, RGBA(0xffc85f, flicker));
         fr(c, lm_round(lx - 1), lm_round(ly - 3), 2, 5, RGB(0xfff5d6));
+    }
+}
+
+/* ------------------------------------------------------------- the vault */
+
+/* Everything here is scenery: faint, behind the ledges, and nothing in it can be touched. */
+static void
+draw_frost_scenery(struct wc const *c, struct lm_cavern const *cv, double time)
+{
+    double floor = CANVAS_H - TILE_SIZE;
+
+    /* far off peaks */
+    for (int i = 0; i < 6; i++) {
+        double mx = 40 + i * 172 + (cv->depth * 47 + i * 29) % 60, h = 110 + (cv->depth * 31 + i * 83) % 120;
+        tri(c, lm_max(TILE_SIZE, mx - 100), floor, mx, floor - h, lm_min(CANVAS_W - TILE_SIZE, mx + 100), floor, RGBA(0x5d8fc0, 0.075));
+        tri(c, mx - 22, floor - h * 0.78, mx, floor - h, mx + 22, floor - h * 0.78, RGBA(0xdff4ff, 0.085));
+    }
+
+    /* frozen falls down both walls */
+    for (int side = 0; side < 2; side++) {
+        for (int i = 0; i < 4; i++) {
+            double w = 9 + i % 2 * 5, x = side ? CANVAS_W - TILE_SIZE - 12 - i * 13 - w : TILE_SIZE + 12 + i * 13;
+            double len = 150 + (cv->depth * 59 + i * 97 + side * 131) % 190;
+            fr(c, x, TILE_SIZE, w, len, RGBA(0x8fd8f0, 0.055));
+            fr(c, x + 2, TILE_SIZE, 2, len, RGBA(0xe8fbff, 0.075));
+            disc(c, x + w * 0.5, TILE_SIZE + len, w * 0.5, RGBA(0x8fd8f0, 0.055));
+        }
+    }
+
+    /* snowed-over boulders, where there is dry floor for them */
+    if (!cv->tide.on && !cv->shrine.on) {
+        for (int i = 0; i < 2; i++) {
+            double x = (i ? 690 : 250) + (cv->depth * 37 + i * 53) % 70;
+            double pts[14] = {x - 46, floor, x - 38, floor - 24, x - 16, floor - 40, x + 10, floor - 36,
+                              x + 32, floor - 46, x + 50, floor - 18, x + 54, floor};
+            poly(c, pts, 7, RGBA(0x3a5270, 0.55));
+            tri(c, x - 38, floor - 24, x - 16, floor - 40, x - 8, floor - 28, RGBA(0xe8f8ff, 0.28));
+            tri(c, x - 16, floor - 40, x + 10, floor - 36, x - 8, floor - 28, RGBA(0xe8f8ff, 0.20));
+            tri(c, x + 10, floor - 36, x + 32, floor - 46, x + 40, floor - 31, RGBA(0xe8f8ff, 0.28));
+        }
+    }
+
+    /* a few big flakes turning slowly */
+    for (int i = 0; i < 9; i++) {
+        double fall = lm_fmod(time * (11 + i % 3 * 4) + i * 113, CANVAS_H - 90.0);
+        double x = 70 + lm_fmod(i * 211 + cv->depth * 67, CANVAS_W - 140.0) + lm_sin(time * 0.6 + i * 2) * 16;
+        double y = TILE_SIZE + 6 + fall, turn = time * 0.7 + i;
+        for (int k = 0; k < 3; k++) {
+            double a = turn + k * 1.047;
+            ln(c, x - lm_cos(a) * 5, y - lm_sin(a) * 5, x + lm_cos(a) * 5, y + lm_sin(a) * 5, 1, RGBA(0xdff4ff, 0.30));
+        }
+    }
+}
+
+/* The centrepiece: a little miner and a rubber-keyed computer with four stripes, shut in a block of ice on a plinth
+   marked Furry5ZX. */
+static void
+draw_shrine(struct wc const *c, struct lm_cavern const *cv, double time)
+{
+    double x = cv->shrine.x, y = cv->shrine.y;
+    double pulse = 0.85 + 0.15 * lm_sin(time * 1.6);
+    glow(c, x, y - 105, 150, RGBA(0x7fd8ff, 0.20 * pulse), 0.4);
+
+    /* the plinth */
+    fr(c, x - 116, y - 12, 232, 12, RGB(0x34465f));
+    fr(c, x - 116, y - 12, 232, 3, RGB(0x9fc4dc));
+    fr(c, x - 102, y - 46, 204, 34, RGB(0x3d5270));
+    fr(c, x - 102, y - 46, 204, 3, RGB(0xcfe8f6));
+    fr(c, x - 76, y - 40, 152, 25, RGB(0x14101a));
+    stroke_rect(c, x - 76, y - 40, 152, 25, 1.5, RGB(0xc9933c));
+    {
+        float size = 19.0f * c->s;
+        float a = vkr_text_width(c->r, VKR_DISPLAY, size, "Furry"), b = vkr_text_width(c->r, VKR_DISPLAY, size, "5ZX");
+        float tx = c->ox + (float)x * c->s - (a + b) / 2, ty = c->oy + (float)(y - 39) * c->s;
+        vkr_text(c->r, VKR_DISPLAY, size, tx, ty, RGB(0xf6efe2), "Furry");
+        vkr_text(c->r, VKR_DISPLAY, size, tx + a, ty, RGB(0xffe347), "5ZX");
+    }
+
+    /* the computer */
+    double base = y - 48;
+    fr(c, x - 70, base - 54, 140, 54, RGB(0x17151d));
+    fr(c, x - 70, base - 54, 140, 3, RGB(0x3c3947));
+    for (int row = 0; row < 4; row++)
+        for (int k = 0; k < 9 - (row == 3); k++) {
+            double kx = x - 63 + k * 11 + row * 3, ky = base - 44 + row * 10;
+            fr(c, kx, ky, 8, 6, RGB(0x7d8494));
+            fr(c, kx, ky, 8, 1.5, RGB(0xb9c0cc));
+        }
+    static uint32_t const stripe[4] = {0xd62830, 0xfacd28, 0x28b450, 0x1ea0dc};
+    for (int i = 0; i < 4; i++) {
+        double sx = x + 30 + i * 8;
+        double pts[8] = {sx + 22, base - 54, sx + 30, base - 54, sx + 10, base, sx + 2, base};
+        if (sx + 30 > x + 70) { /* the last ones run off the corner */
+            pts[2] = x + 70;
+            pts[0] = lm_min(pts[0], x + 70);
+        }
+        poly(c, pts, 4, RGB(stripe[i]));
+    }
+
+    /* the miner, standing on it */
+    double m = base - 54;
+    fr(c, x - 16, m - 8, 11, 8, RGB(0x4a3225));
+    fr(c, x + 3, m - 8, 11, 8, RGB(0x4a3225));
+    fr(c, x - 17, m - 30, 32, 22, RGB(0x3a6e92));
+    fr(c, x - 10, m - 24, 19, 14, RGB(0xd98c4e));
+    fr(c, x - 20, m - 36, 38, 7, RGB(0xe04f70));
+    fr(c, x - 33, m - 33, 15, 7, RGB(0xe04f70));
+    fr(c, x - 11, m - 51, 24, 15, RGB(0xf4c9a6));
+    fr(c, x - 11, m - 42, 24, 6, RGB(0x8d5a3c));
+    fr(c, x + 5, m - 48, 3, 4, RGB(0x14101a));
+    fr(c, x - 15, m - 61, 31, 10, RGB(0xc98f32));
+    fr(c, x - 10, m - 65, 21, 4, RGB(0xf5d076));
+    fr(c, x + 14, m - 59, 7, 7, RGB(0xfff5d6));
+    glow(c, x + 18, m - 56, 26, RGBA(0xffc85f, 0.45 * pulse), 0.35);
+
+    /* the ice round them */
+    double ice[12] = {x - 88, y - 46, x - 84, y - 150, x - 46, y - 178, x + 40, y - 182, x + 86, y - 146, x + 90, y - 46};
+    poly(c, ice, 6, RGBA(0x8fd8f0, 0.22));
+    for (int i = 0; i < 6; i++) {
+        int j = (i + 1) % 6;
+        ln(c, ice[i * 2], ice[i * 2 + 1], ice[j * 2], ice[j * 2 + 1], 2, RGBA(0xdff6ff, 0.75));
+    }
+    ln(c, x - 74, y - 118, x - 44, y - 164, 4, RGBA(0xffffff, 0.35));
+    ln(c, x - 76, y - 94, x - 66, y - 110, 2, RGBA(0xffffff, 0.35));
+    ln(c, x + 62, y - 70, x + 80, y - 100, 2, RGBA(0xffffff, 0.30));
+    /* snow on top, and shards round the foot */
+    for (int i = 0; i < 8; i++)
+        disc(c, x - 40 + i * 11.5, y - 179 - i * 0.5, 5 + (i * 3) % 4, RGBA(0xf2fbff, 0.92));
+    for (int side = -1; side <= 1; side += 2) {
+        tri(c, x + side * 82, y - 46, x + side * 106, y - 96, x + side * 98, y - 46, RGBA(0x9eeaff, 0.55));
+        tri(c, x + side * 94, y - 46, x + side * 114, y - 72, x + side * 102, y - 46, RGBA(0xdff6ff, 0.55));
+    }
+    for (int i = 0; i < 5; i++) { /* glints */
+        double k = lm_sin(time * 2.4 + i * 1.7);
+        if (k < 0.75)
+            continue;
+        static double const at[5][2] = {{-84, -150}, {40, -182}, {86, -146}, {-46, -178}, {72, -60}};
+        fr(c, x + at[i][0] - 5, y + at[i][1] - 0.75, 10, 1.5, RGB(0xffffff));
+        fr(c, x + at[i][0] - 0.75, y + at[i][1] - 5, 1.5, 10, RGB(0xffffff));
     }
 }
 
@@ -196,6 +348,12 @@ draw_tiles(struct wc const *c, struct lm_game const *g, double time, bool slow)
     for (int r = 0; r < GRID_ROWS; r++) {
         for (int col = 0; col < GRID_COLS; col++) {
             int tile = cv->tiles[r][col];
+            if (g->thawed) { /* what is left once the boiler has done its work */
+                if (tile == T_ICE)
+                    tile = T_ONE_WAY;
+                else if (tile == T_MELT || tile == T_THIN || tile == T_ICEWALL)
+                    tile = T_EMPTY;
+            }
             if (tile == T_EMPTY)
                 continue;
             double x = col * TILE_SIZE, y = r * TILE_SIZE;
@@ -216,8 +374,12 @@ draw_tiles(struct wc const *c, struct lm_game const *g, double time, bool slow)
                 fr(c, x + ((seam + 14) % 24), y + 14, 2, 16, sh);
                 if (r > 0 && cv->tiles[r - 1][col] == T_EMPTY) {
                     fr(c, x, y, TILE_SIZE, 4, RGB(b->wall_highlight));
-                    if ((col * 7 + r * 3) % 4 == 0) {
-                        uint32_t moss = cv->biome == BIOME_FROST_LANTERN ? RGB(0x7ce8ff) : RGB(0x4fa86c);
+                    if (cv->biome == BIOME_FROST_LANTERN && !(r == GRID_ROWS - 1 && cv->tide.on)) {
+                        fr(c, x, y, TILE_SIZE, 5, RGB(0xeaf8ff));
+                        disc(c, x + 7 + (col * 5) % 8, y + 5, 3.5, RGB(0xeaf8ff));
+                        disc(c, x + 22 + (col * 3) % 5, y + 4, 2.5, RGB(0xeaf8ff));
+                    } else if ((col * 7 + r * 3) % 4 == 0) {
+                        uint32_t moss = RGB(0x4fa86c);
                         fr(c, x + 4, y, 8, 3, moss);
                         fr(c, x + 16, y, 5, 2, moss);
                     }
@@ -267,6 +429,58 @@ draw_tiles(struct wc const *c, struct lm_game const *g, double time, bool slow)
                 ln(c, dx + 8, dy + 1, dx + 13, dy + 7, lw, crack);
                 ln(c, dx + 13, dy + 7, dx + 10, dy + 12, lw, crack);
                 ln(c, dx + 22, dy + 2, dx + 18, dy + 9, lw, crack);
+            } else if (tile == T_ICE) {
+                fr(c, x, y, TILE_SIZE, 12, RGB(0x4fa8cc));
+                fr(c, x, y, TILE_SIZE, 4, RGB(0xd8f6ff));
+                fr(c, x, y + 4, TILE_SIZE, 3, RGB(0x8fd8f0));
+                fr(c, x, y + 12, TILE_SIZE, 2, RGB(0x1e4a66));
+                ln(c, x + 7, y + 10, x + 15, y + 2, 1.5, RGBA(0xffffff, 0.75));
+                ln(c, x + 19, y + 10, x + 23, y + 6, 1.2, RGBA(0xffffff, 0.55));
+                if ((col * 5 + r) % 3 == 0)
+                    tri(c, x + 10, y + 13, x + 16, y + 13, x + 13, y + 20, RGBA(0xbdefff, 0.85));
+                double glint = lm_sin(time * 2.2 - col * 0.55);
+                if (glint > 0.94)
+                    fr(c, x + 14, y - 1, 3, 3, RGB(0xffffff));
+            } else if (tile == T_MELT) {
+                struct lm_crumble const *cs = &g->crumble[r][col];
+                if (cs->state == CR_BROKEN) {
+                    draw_dashed_box(c, x + 2, y + 2, TILE_SIZE - 4, 9, RGBA(0xbdefff, 0.30));
+                    continue;
+                }
+                double k = cs->state == CR_SHAKING && cs->max_shake > 0 ? lm_clamp(cs->timer / cs->max_shake, 0, 1) : 0;
+                double h = 11 - 6 * k;
+                fr(c, x + 1, y, TILE_SIZE - 2, h, RGB(0x9fd9e6));
+                fr(c, x + 1, y, TILE_SIZE - 2, 3, RGB(0xf2fdff));
+                for (int i = 0; i < 3; i++) { /* it drips, faster as it goes */
+                    double d = lm_fmod(time * (0.5 + k * 2.2) + i * 0.33 + col * 0.21, 1.0);
+                    fr(c, x + 5 + i * 9, y + h + d * 16, 3, 4, RGBA(0x7fd8ff, (0.35 + 0.6 * k) * (1 - d)));
+                    fr(c, x + 5 + i * 9, y + h, 3, 3 + (i % 2) * 2, RGB(0x9fd9e6));
+                }
+            } else if (tile == T_THIN) {
+                struct lm_crumble const *cs = &g->crumble[r][col];
+                if (cs->state == CR_BROKEN) {
+                    draw_dashed_box(c, x + 2, y + 1, TILE_SIZE - 4, 7, RGBA(0xbdefff, 0.30));
+                    continue;
+                }
+                double k = cs->state == CR_SHAKING && cs->max_shake > 0 ? lm_clamp(cs->timer / cs->max_shake, 0, 1) : 0;
+                fr(c, x, y, TILE_SIZE, 9, RGBA(0xbdefff, 0.80));
+                fr(c, x, y, TILE_SIZE, 2, RGB(0xffffff));
+                fr(c, x + (col % 3) * 8 + 2, y + 5, 7, 1, RGBA(0xffffff, 0.7));
+                uint32_t crack = RGB(0x1b5a78);
+                if (k > 0.05)
+                    ln(c, x + 15, y + 1, x + 9, y + 8, 1.3, crack);
+                if (k > 0.35)
+                    ln(c, x + 15, y + 1, x + 23, y + 7, 1.5, crack);
+                if (k > 0.65) {
+                    ln(c, x + 2, y + 3, x + 12, y + 5, 1.7, crack);
+                    ln(c, x + 20, y + 2, x + 29, y + 6, 1.7, crack);
+                }
+            } else if (tile == T_ICEWALL) {
+                fr(c, x, y, TILE_SIZE, TILE_SIZE, RGB(0x4f9fc4));
+                fr(c, x + 2, y + 2, TILE_SIZE - 4, TILE_SIZE - 4, RGB(0x74c4e2));
+                ln(c, x + 5, y + 24, x + 22, y + 5, 3, RGBA(0xffffff, 0.45));
+                ln(c, x + 15, y + 27, x + 26, y + 15, 1.5, RGBA(0xffffff, 0.35));
+                fr(c, x, y + TILE_SIZE - 2, TILE_SIZE, 2, RGB(0x1e4a66));
             } else if (tile == T_PIT && cv->tide.on) {
                 continue; /* the flood is drawn over the top, all in one piece */
             } else if (tile == T_PIT && cv->biome == BIOME_FLOODED) {
@@ -287,6 +501,14 @@ draw_tiles(struct wc const *c, struct lm_game const *g, double time, bool slow)
                 fr(c, x, y + 20, TILE_SIZE, 10, RGBA(0x000000, 0.35));
                 double rise = lm_fmod(time * 9 + col * 11, 22);
                 fr(c, x + 6 + (col * 7) % 17, y + TILE_SIZE - rise, 3, 3, RGBA(0xffffff, 0.55 * (1 - rise / 22)));
+            } else if (tile == T_ICICLE) {
+                fr(c, x + 2, y, TILE_SIZE - 4, 4, RGB(0x4fb8d8));
+                static double const ic[3][3] = {{4, 8, 17}, {11, 9, 27}, {19, 7, 20}}; /* left, width, length */
+                for (int i = 0; i < 3; i++) {
+                    double bx = x + ic[i][0], w = ic[i][1], len = ic[i][2];
+                    tri(c, bx, y + 3, bx + w, y + 3, bx + w * 0.5, y + len, RGB(0x9eeaff));
+                    fr(c, lm_round(bx + w * 0.5 - 1), y + 5, 2, len * 0.45, RGB(0xe8fbff));
+                }
             } else if (tile == T_BRAMBLE) {
                 double shimmer = 0.8 + 0.2 * lm_sin(time * 5 + col);
                 fr(c, x + 2, y + TILE_SIZE - 6, TILE_SIZE - 4, 6, RGB(0x5e1a3a));
@@ -323,6 +545,16 @@ draw_ladders(struct wc const *c, struct lm_cavern const *cv)
             }
         }
     }
+}
+
+static void
+draw_ice_deck(struct wc const *c, struct lm_mover const *m)
+{
+    fr(c, lm_round(m->x), lm_round(m->y), m->width, 4, RGB(0xd8f6ff));
+    fr(c, lm_round(m->x), lm_round(m->y) + 4, m->width, 2, RGB(0x6fc3e0));
+    for (double k = 6; k < m->width - 6; k += 17)
+        tri(c, m->x + k, m->y + MOVER_THICKNESS, m->x + k + 6, m->y + MOVER_THICKNESS, m->x + k + 3, m->y + MOVER_THICKNESS + 6,
+            RGBA(0xbdefff, 0.85));
 }
 
 static void
@@ -414,6 +646,14 @@ draw_portal(struct wc const *c, struct lm_game const *g, double time)
 }
 
 static void
+draw_icy_decks(struct wc const *c, struct lm_game const *g)
+{
+    for (int i = 0; i < g->n_movers; i++)
+        if (g->movers[i].icy && !g->thawed)
+            draw_ice_deck(c, &g->movers[i]);
+}
+
+static void
 draw_chest(struct wc const *c, double x, double y, bool open, double time)
 {
     double top = open ? y - 12 : y - 5;
@@ -451,6 +691,20 @@ draw_collectable(struct wc const *c, struct lm_collectable const *it, double tim
         double blink = lm_sin(time * 5);
         if (blink > 0.4)
             fr(c, x + 11, py - 16, 3, 3, RGB(0xffffff));
+    } else if (it->kind == COL_VALVE) { /* a red wheel on a hot pipe */
+        double wy = lm_round(it->base_y), turn = time * 1.4;
+        fr(c, x - 4, wy, 8, 14, RGB(0x8b5e34));
+        fr(c, x - 7, wy + 11, 14, 4, RGB(0xc48a3f));
+        ring(c, x, wy - 4, 10, 3.5, RGB(0xd23a4e));
+        for (int k = 0; k < 3; k++) {
+            double a = turn + k * 2.094;
+            ln(c, x - lm_cos(a) * 9, wy - 4 - lm_sin(a) * 9, x + lm_cos(a) * 9, wy - 4 + lm_sin(a) * 9, 2, RGB(0xff7a8c));
+        }
+        disc(c, x, wy - 4, 3, RGB(0xffe347));
+        for (int k = 0; k < 3; k++) { /* steam */
+            double rise = lm_fmod(time * 0.8 + k * 0.33, 1.0);
+            fr(c, x - 8 + k * 7 + lm_sin(time * 3 + k) * 2, wy - 16 - rise * 14, 3, 3, RGBA(0xf6efe2, 0.7 * (1 - rise)));
+        }
     } else if (it->kind == COL_KEY) {
         bool flash = lm_sin(time * 8 + it->phase) > 0;
         uint32_t primary = flash ? RGB(0xf43fa5) : RGB(0xffe347);
@@ -530,6 +784,90 @@ draw_enemy(struct wc const *c, struct lm_enemy const *e, double time, bool slow)
             fr(c, dx + w / 2 - 1, y - 12, 3, 7, RGB(0xffe347));
             fr(c, dx + w / 2 - 1, y - 3, 3, 2, RGB(0xffe347));
         }
+        break;
+    }
+    case EN_SNOWMAN: {
+        double puff = tele ? 1.0 + 0.5 * (1 - lm_clamp(e->telegraph / SNOWMAN_WARNING, 0, 1)) : 1.0;
+        double mid = x + w / 2, face = e->s.direction == 1 ? 1 : -1;
+        double jig = tele ? lm_sin(time * 50) * 1.2 : 0;
+        disc(c, mid, y + h - 8, 11, RGB(0xdcecf7));
+        disc(c, mid - 1, y + h - 9, 10, RGB(0xf7fcff));
+        disc(c, mid + jig, y + 9, 7.5 * puff, RGB(0xf7fcff));
+        /* scarf */
+        fr(c, mid - 8, y + 14, 16, 4, RGB(0xd23a4e));
+        fr(c, mid - face * 8 - 2, y + 16, 4, 8, RGB(0xd23a4e));
+        /* a bucket for a hat */
+        poly(c, (double const[]){mid - 7 + jig, y + 3, mid - 4 + jig, y - 6, mid + 4 + jig, y - 6, mid + 7 + jig, y + 3}, 4, RGB(0x6d7c8c));
+        fr(c, mid - 8 + jig, y + 2, 16, 2, RGB(0x95a6b8));
+        /* coal and carrot */
+        fr(c, mid + face * 1 - 2 + jig, y + 6, 2.5, 2.5, RGB(0x14101a));
+        fr(c, mid + face * 5 - 1 + jig, y + 6, 2.5, 2.5, RGB(0x14101a));
+        tri(c, mid + face * 4 + jig, y + 9, mid + face * 14 + jig, y + 11, mid + face * 4 + jig, y + 13, RGB(0xff9f43));
+        fr(c, mid - 1.5, y + 20, 3, 3, RGB(0x14101a));
+        fr(c, mid - 1.5, y + 25, 3, 3, RGB(0x14101a));
+        if (tele) /* frost gathering */
+            for (int k = 0; k < 6; k++) {
+                double a = time * 9 + k * 1.047, d = 16 * lm_clamp(e->telegraph / SNOWMAN_WARNING, 0, 1) + 4;
+                fr(c, mid + face * 15 + lm_cos(a) * d - 1.5, y + 12 + lm_sin(a) * d - 1.5, 3, 3, RGB(0xbdefff));
+            }
+        break;
+    }
+    case EN_ICICLE: {
+        if (e->cooldown > 0)
+            break;
+        double jig = tele ? lm_sin(time * 62) * 2 : 0;
+        tri(c, x + jig, y, x + w + jig, y, x + w / 2 + jig, y + h, RGB(0x9eeaff));
+        tri(c, x + 3 + jig, y, x + w * 0.55 + jig, y, x + w / 2 + jig, y + h * 0.75, RGB(0xe8fbff));
+        fr(c, x - 2 + jig, y, w + 4, 3, RGB(0x6fc3e0));
+        if (tele && (int)(time * 14) % 2)
+            fr(c, x + w + 3, y + 4, 3, 3, RGB(0xffffff));
+        break;
+    }
+    case EN_PENGUIN: { /* the Assistant Manager: bowler, tie and a very serious waddle */
+        if (e->is_charging && h < 20) { /* belly down and going flat out */
+            double face = e->s.direction == 1 ? 1 : -1, mid = x + w / 2;
+            for (int k = 1; k <= 3; k++)
+                fr(c, mid - face * (14 + k * 9) - 4, y + h - 4 - k % 2 * 3, 8, 2, RGBA(0xbdefff, 0.7 - k * 0.18));
+            disc(c, mid - face * 4, y + h - 8, 8, RGB(0x4a6b9e));
+            fr(c, mid - 8, y + h - 16, 16, 16, RGB(0x4a6b9e));
+            disc(c, mid + face * 8, y + h - 8, 7.5, RGB(0x4a6b9e));
+            fr(c, mid - 9, y + h - 6, 18, 5, RGB(0xf6efe2));
+            fr(c, mid + face * 8 - 2, y + h - 12, 4, 4, RGB(0xffffff));
+            fr(c, mid + face * 9 - 1, y + h - 11, 2, 2, RGB(0x110f15));
+            tri(c, mid + face * 13, y + h - 9, mid + face * 20, y + h - 6, mid + face * 13, y + h - 4, RGB(0xf5a623));
+            disc(c, mid + face * 4, y + h - 17, 4.5, RGB(0x8a5a34));
+            fr(c, mid + face * 4 - 8, y + h - 17, 16, 3, RGB(0x8a5a34));
+            tri(c, mid - face * 2, y + h - 14, mid - face * 13, y + h - 20, mid - face * 8, y + h - 10, RGB(0x35507c));
+            fr(c, mid - face * 14 - 3, y + h - 4, 6, 3, RGB(0xf5a623));
+            break;
+        }
+        double walk = tele ? 0 : lm_sin(time * (slow ? 5 : 11) + phase);
+        double mid = x + w / 2 + lm_round(walk * 1.5), face = e->s.direction == 1 ? 1 : -1;
+        double flap = tele ? lm_fabs(lm_sin(time * 38)) * 6 : lm_fabs(walk) * 2;
+        /* feet, one lifted at a time */
+        fr(c, x + 4, y + h - 3 - (walk > 0.3 ? 2 : 0), 6, 3, RGB(0xf5a623));
+        fr(c, x + w - 10, y + h - 3 - (walk < -0.3 ? 2 : 0), 6, 3, RGB(0xf5a623));
+        /* flippers stick out when it stops to turn */
+        tri(c, mid - 8, y + 11, mid - 12 - flap, y + 19 - flap, mid - 7, y + 19, RGB(0x35507c));
+        tri(c, mid + 8, y + 11, mid + 12 + flap, y + 19 - flap, mid + 7, y + 19, RGB(0x35507c));
+        disc(c, mid, y + 10, 8, RGB(0x4a6b9e));
+        fr(c, mid - 9, y + 10, 18, 10, RGB(0x4a6b9e));
+        disc(c, mid, y + 17, 8, RGB(0x4a6b9e));
+        /* white front */
+        disc(c, mid + face * 2, y + 17, 6, RGB(0xf6efe2));
+        fr(c, mid + face * 2 - 5, y + 11, 10, 7, RGB(0xf6efe2));
+        /* tie */
+        fr(c, mid + face * 2 - 1.5, y + 13, 3, 3, RGB(0xf43fa5));
+        tri(c, mid + face * 2 - 2.5, y + 16, mid + face * 2 + 2.5, y + 16, mid + face * 2, y + 22, RGB(0xf43fa5));
+        /* eye and beak */
+        fr(c, mid + face * 3 - 2, y + 7, 4, 4, RGB(0xffffff));
+        fr(c, mid + face * 4 - 1, y + 8, 2, 2, RGB(0x110f15));
+        tri(c, mid + face * 6, y + 9, mid + face * 13, y + 12, mid + face * 6, y + 14, RGB(0xf5a623));
+        /* bowler hat, which hops when it turns */
+        double hat = y - (tele ? 3 : 1);
+        disc(c, mid, hat + 3, 5.5, RGB(0x8a5a34));
+        fr(c, mid - 9, hat + 3, 18, 3, RGB(0x8a5a34));
+        fr(c, mid - 5.5, hat + 1, 11, 2, RGB(0xffe347));
         break;
     }
     case EN_SPITTER: {
@@ -644,6 +982,33 @@ draw_enemy(struct wc const *c, struct lm_enemy const *e, double time, bool slow)
         fr(c, lm_round(cx + 3), lm_round(cy + d * 3 - 1 + d), 2, 2, RGB(0x1b1010));
         for (int k = -1; k <= 1; k++) /* teeth */
             tri(c, cx + k * 5 - 2, cy + d * 9, cx + k * 5 + 2, cy + d * 9, cx + k * 5, cy + d * 14, RGB(0xffffff));
+        break;
+    }
+    case EN_OSTRICH: { /* from the menagerie: all neck and opinions, each in its own colour */
+        static uint32_t const body[3] = {0x2fd66b, 0xe252d6, 0xf0524a};
+        uint32_t ink = body[(int)lm_round(phase / 2.1) % 3];
+        double face = e->s.direction == 1 ? 1 : -1, mid = x + w / 2;
+        double walk = tele ? 0 : lm_sin(time * 11 + phase), bob = lm_fabs(walk) * 1.2;
+        /* long thin legs, striding in turn */
+        for (int side = -1; side <= 1; side += 2) {
+            double hip = mid + side * 2, foot = hip + side * -walk * 4;
+            ln(c, hip, y + 18, foot, y + h - 1, 1.4, RGB(0xf5a623));
+            fr(c, foot - (face < 0 ? 4 : 0), y + h - 1.5, 4.5, 1.5, RGB(0xf5a623));
+        }
+        /* tail plumes and a small round body */
+        for (int k = -1; k <= 1; k++)
+            tri(c, mid - face * 5, y + 14 - bob, mid - face * 13, y + 10 + k * 3.5 - bob, mid - face * 5, y + 18 - bob,
+                RGB(k ? ink : 0xf6efe2));
+        disc(c, mid - face * 2, y + 15.5 - bob, 5.8, RGB(ink));
+        fr(c, mid - face * 4 - 3.5, y + 14.5 - bob, 7, 1.6, RGBA(0x110f15, 0.35));
+        /* a neck in an S, a small head and a beak that has seen things */
+        ln(c, mid + face * 1, y + 14 - bob, mid + face * 8, y + 10.5 - bob, 2.6, RGB(ink));
+        ln(c, mid + face * 8, y + 10.5 - bob, mid + face * 4, y + 6 - bob, 2.2, RGB(ink));
+        ln(c, mid + face * 4, y + 6 - bob, mid + face * 6, y + 1.5 - bob, 2.2, RGB(ink));
+        disc(c, mid + face * 6.5, y + 1 - bob, 3.0, RGB(ink));
+        tri(c, mid + face * 8.5, y - 0.5 - bob, mid + face * 14, y + 2.5 - bob, mid + face * 8.5, y + 3 - bob, RGB(0xf5a623));
+        fr(c, mid + face * 7 - 1.2, y - 0.6 - bob, 2.4, 2.4, RGB(0xffffff));
+        fr(c, mid + face * 7.4 - 0.5, y + 0.1 - bob, 1.2, 1.2, RGB(0x110f15));
         break;
     }
     case EN_SPIDER: {
@@ -789,6 +1154,72 @@ draw_player(struct wc const *c, struct lm_player const *p, double time, uint32_t
     }
 }
 
+/* A miner shut in ice: a clear block round him, cracking as it comes to the end. */
+static void
+draw_ice_cube(struct wc const *c, struct lm_player const *p, double time)
+{
+    if (p->frozen <= 0)
+        return;
+    double jig = p->frozen < 0.35 ? lm_sin(time * 70) * 2 : 0;
+    double x = lm_round(p->x - 7 + jig), y = lm_round(p->y - 8), w = p->width + 14, h = p->height + 9;
+    fr(c, x, y, w, h, RGBA(0x9eeaff, 0.46));
+    fr(c, x + 3, y + 3, w - 6, 5, RGBA(0xffffff, 0.40));
+    stroke_rect(c, x, y, w, h, 2, RGB(0xe8fbff));
+    ln(c, x + 5, y + h - 6, x + w * 0.55, y + 12, 2, RGBA(0xffffff, 0.5));
+    if (p->frozen < 0.6) {
+        ln(c, x + w * 0.5, y, x + w * 0.35, y + h * 0.5, 1.6, RGB(0x1b5a78));
+        ln(c, x + w * 0.35, y + h * 0.5, x + w * 0.8, y + h, 1.6, RGB(0x1b5a78));
+    }
+    if (p->frozen < 0.3)
+        ln(c, x, y + h * 0.4, x + w, y + h * 0.62, 1.8, RGB(0x1b5a78));
+}
+
+/* ----------------------------------------------------------- classic size */
+
+/* Drawing larger about the feet: world point (ax, ay) stays put. */
+static struct wc
+enlarged(struct wc const *c, double ax, double ay, double k)
+{
+    struct wc big = *c;
+    big.s = c->s * (float)k;
+    big.ox = c->ox - (float)(ax * c->s * (k - 1));
+    big.oy = c->oy - (float)(ay * c->s * (k - 1));
+    return big;
+}
+
+static void
+draw_big_player(struct wc const *c, struct lm_player const *p, double time, uint32_t lantern)
+{
+    double ax = p->x + p->width * 0.5, ay = p->y + p->height, k = p->height / 26;
+    struct wc big = enlarged(c, ax, ay, k);
+    struct lm_player q = *p;
+    q.width = 20;
+    q.height = 26;
+    q.x = ax - q.width * 0.5;
+    q.y = ay - q.height;
+    for (int i = 0; i < 4; i++) {
+        q.scarf[i].x = ax + (p->scarf[i].x - ax) / k;
+        q.scarf[i].y = ay + (p->scarf[i].y - ay) / k;
+    }
+    draw_player(&big, &q, time, lantern);
+}
+
+static void
+draw_big_enemy(struct wc const *c, struct lm_enemy const *e, double time)
+{
+    bool beetle = e->s.kind == EN_BEETLE;
+    double ax = e->s.x + e->width * 0.5, ay = e->s.y + e->height, k = beetle ? 2.0 : 2.1;
+    struct wc big = enlarged(c, ax, ay, k);
+    struct lm_enemy q = *e;
+    q.width = 24;
+    q.height = beetle ? 20 : 26;
+    q.s.x = ax - q.width * 0.5;
+    q.s.y = ay - q.height;
+    draw_enemy(&big, &q, time, false);
+}
+
+#include "lm_classic_draw.inc"
+
 /* ------------------------------------------------------------------- water */
 
 static void
@@ -858,7 +1289,7 @@ draw_lighting(struct wc const *c, struct lm_game const *g, bool bloom)
 
     vkr_blend(c->r, true);
 
-    double px = p->x + p->width * 0.5 + p->facing * 8, py = p->y + 7;
+    double px = p->x + p->width * 0.5 + p->facing * 8, py = p->y + p->height * 0.27;
     double prad = 98 + bonus + lm_sin(time * 7) * 3;
     glow(c, px, py, prad, RGBA(0xf5b041, 0.24), 0.08 / 0.24);
     if (bloom)
@@ -980,6 +1411,30 @@ lm_draw_icon(struct vkr *r, int icon, float x, float y, float scale, double time
         for (int x = -20; x < 20; x += 9)
             fr(&c, x, -13, 5, 2, RGB(0x8fe6ff));
         tri(&c, -5, -2 - lift, 5, -2 - lift, 0, -10 - lift, RGB(0xffffff));
+    } else if (icon == ICON_SNOWMAN || icon == ICON_PENGUIN || icon == ICON_ICICLE) {
+        struct lm_enemy e = {0};
+        e.s.kind = icon == ICON_SNOWMAN ? EN_SNOWMAN : icon == ICON_PENGUIN ? EN_PENGUIN : EN_ICICLE;
+        e.s.direction = 1;
+        e.width = icon == ICON_ICICLE ? 16 : 24;
+        e.height = icon == ICON_ICICLE ? 24 : icon == ICON_SNOWMAN ? 30 : 26;
+        e.s.x = -e.width / 2;
+        e.s.y = -e.height / 2 + (icon == ICON_ICICLE ? 0 : 2);
+        draw_enemy(&c, &e, time, false);
+    } else if (icon == ICON_VALVE) {
+        struct lm_collectable it = {0};
+        it.kind = COL_VALVE;
+        it.base_y = 2;
+        draw_collectable(&c, &it, time);
+    } else if (icon == ICON_ICE || icon == ICON_MELT || icon == ICON_THIN) {
+        g.cavern.tiles[0][0] = (uint8_t)(icon == ICON_ICE ? T_ICE : icon == ICON_MELT ? T_MELT : T_THIN);
+        g.crumble[0][0].state = icon == ICON_ICE ? CR_NONE : CR_SHAKING;
+        g.crumble[0][0].max_shake = 1;
+        g.crumble[0][0].timer = 0.7;
+        c.s = scale * 1.1f;
+        c.ox = x - TILE_SIZE * 0.5f * c.s;
+        c.oy = y - 7 * c.s;
+        draw_tiles(&c, &g, time, false);
+        g.crumble[0][0].state = CR_NONE;
     } else if (icon == ICON_SPIDER) {
         struct lm_enemy e = {0};
         e.s.kind = EN_SPIDER;
@@ -1023,6 +1478,52 @@ lm_draw_icon(struct vkr *r, int icon, float x, float y, float scale, double time
     }
 }
 
+static void
+draw_effects(struct wc const *c, struct lm_game const *g, struct lm_world_opts const *o)
+{
+    struct vkr *r = c->r;
+    for (int i = 0; i < g->n_particles; i++) {
+        struct lm_particle const *p = &g->particles[i];
+        fr(c, lm_round(p->x - p->size * 0.5), lm_round(p->y - p->size * 0.5), p->size, p->size, RGBA(p->color, lm_max(0, p->alpha)));
+    }
+
+    for (int i = 0; i < g->n_floats; i++) {
+        struct lm_float_text const *f = &g->floats[i];
+        double progress = 1 - f->life / f->max_life;
+        double a = lm_max(0, 1 - progress * progress);
+        float size = 26 * o->scale / 2.0f;
+        float tw = vkr_text_width(r, VKR_MONO_BOLD, size, f->text);
+        float tx = c->ox + (float)lm_round(f->x) * c->s - tw / 2, ty = c->oy + (float)lm_round(f->y) * c->s - size * 0.82f;
+        vkr_text(r, VKR_MONO_BOLD, size, tx + c->s, ty + c->s, RGBA(0x110f15, 0.85 * a), f->text);
+        vkr_text(r, VKR_MONO_BOLD, size, tx, ty, RGBA(f->color, a), f->text);
+    }
+
+    if (g->hit_flash > 0.01)
+        fr(c, 0, 0, CANVAS_W, CANVAS_H, RGBA(0xf43fa5, g->hit_flash * 0.28));
+
+    if (g->banner.active && g->banner.remaining > 0) {
+        double progress = 1 - g->banner.remaining / g->banner.duration;
+        double alpha = progress < 0.15 ? progress / 0.15 : progress > 0.82 ? (1 - progress) / 0.18 : 1;
+        alpha = lm_clamp(alpha, 0, 1);
+        double bw = 520, bh = 96;
+        double bx = (CANVAS_W - bw) / 2, by = (CANVAS_H - bh) / 2 - 12;
+        fr(c, bx - 6, by - 6, bw + 12, bh + 12, RGBA(0x000000, 0.35 * alpha));
+        fr(c, bx, by, bw, bh, RGBA(0x14101a, 0.94 * alpha));
+        stroke_rect(c, bx + 1, by + 1, bw - 2, bh - 2, 2, RGBA(0xf5a623, alpha));
+        {
+            float gx = c->ox + (float)(bx + 24) * c->s, gy = c->oy + (float)(by + 52) * c->s, gw = (float)(bw - 48) * c->s, gh = 2 * c->s;
+            vkr_rect_gradh(r, gx, gy, gw * 0.5f, gh, RGBA(0xf5a623, alpha), RGBA(0xf43fa5, alpha));
+            vkr_rect_gradh(r, gx + gw * 0.5f, gy, gw * 0.5f, gh, RGBA(0xf43fa5, alpha), RGBA(0x2ce87d, alpha));
+        }
+        float ts = 25.0f * c->s, ss = 13.5f * c->s;
+        float w1 = vkr_text_width(r, VKR_DISPLAY, ts, g->banner.title);
+        float w2 = vkr_text_width(r, VKR_MONO_BOLD, ss, g->banner.subtitle);
+        float cxs = c->ox + CANVAS_W * 0.5f * c->s;
+        vkr_text(r, VKR_DISPLAY, ts, cxs - w1 / 2, c->oy + (float)(by + 10) * c->s, RGBA(0xf6efe2, alpha), g->banner.title);
+        vkr_text(r, VKR_MONO_BOLD, ss, cxs - w2 / 2, c->oy + (float)(by + 62) * c->s, RGBA(0xffe347, alpha), g->banner.subtitle);
+    }
+}
+
 /* ------------------------------------------------------------------ frame */
 
 void
@@ -1038,15 +1539,26 @@ lm_draw_world(struct vkr *r, struct lm_game const *g, struct lm_world_opts const
     }
     struct lm_biome const *b = &lm_biomes[cv->biome];
 
+    if (g->classic) {
+        draw_classic_cavern(&c, g);
+        draw_effects(&c, g, o);
+        return;
+    }
+
     /* 1. gradient backdrop (a little oversize so screen shake never shows the edge) */
     vkr_rect_grad(r, c.ox - 10 * c.s, c.oy - 10 * c.s, (CANVAS_W + 20) * c.s, (CANVAS_H + 20) * c.s, RGB(b->bg_top), RGB(b->bg_bottom));
     draw_background(&c, cv, time);
+    if (cv->biome == BIOME_FROST_LANTERN)
+        draw_frost_scenery(&c, cv, time);
+    if (cv->shrine.on)
+        draw_shrine(&c, cv, time);
     draw_ambient_lanterns(&c, cv, time);
     if (slow)
         fr(&c, 0, 0, CANVAS_W, CANVAS_H, RGBA(0x22e4f5, 0.05));
     draw_tiles(&c, g, time, slow);
     draw_ladders(&c, cv);
     draw_movers(&c, g, time);
+    draw_icy_decks(&c, g);
     draw_portal(&c, g, time);
     for (int i = 0; i < cv->n_collect; i++) {
         struct lm_collectable const *it = &cv->collect[i];
@@ -1070,12 +1582,22 @@ lm_draw_world(struct vkr *r, struct lm_game const *g, struct lm_world_opts const
     for (int i = 0; i < g->n_proj; i++) {
         struct lm_projectile const *p = &g->proj[i];
         double x = lm_round(p->x), y = lm_round(p->y), pulse = 1 + 0.2 * lm_sin(time * 18);
+        if (p->frost) { /* a spinning ball of frost */
+            disc(&c, x, y, p->radius * 1.7 * pulse, RGBA(0xbdefff, 0.28));
+            for (int k = 0; k < 3; k++) {
+                double a = time * 8 + k * 1.047;
+                ln(&c, x - lm_cos(a) * 9, y - lm_sin(a) * 9, x + lm_cos(a) * 9, y + lm_sin(a) * 9, 2.2, RGB(0xe8fbff));
+            }
+            disc(&c, x, y, 3.5, RGB(0xffffff));
+            continue;
+        }
         disc(&c, x, y, p->radius * 1.75 * pulse, RGBA(0xf43fa5, 0.32));
         disc(&c, x, y, p->radius, RGB(p->color));
         fr(&c, x - 2, y - 2, 4, 4, RGB(0xffffff));
     }
 
     draw_player(&c, &g->player, time, RGB(b->lantern_glow));
+    draw_ice_cube(&c, &g->player, time);
     draw_water(&c, g, time);
 
     for (int i = 0; i < LM_MOTES; i++) {
@@ -1086,47 +1608,7 @@ lm_draw_world(struct vkr *r, struct lm_game const *g, struct lm_world_opts const
 
     draw_lighting(&c, g, o->bloom);
 
-    for (int i = 0; i < g->n_particles; i++) {
-        struct lm_particle const *p = &g->particles[i];
-        fr(&c, lm_round(p->x - p->size * 0.5), lm_round(p->y - p->size * 0.5), p->size, p->size, RGBA(p->color, lm_max(0, p->alpha)));
-    }
-
-    for (int i = 0; i < g->n_floats; i++) {
-        struct lm_float_text const *f = &g->floats[i];
-        double progress = 1 - f->life / f->max_life;
-        double a = lm_max(0, 1 - progress * progress);
-        float size = 26 * o->scale / 2.0f;
-        float tw = vkr_text_width(r, VKR_MONO_BOLD, size, f->text);
-        float tx = c.ox + (float)lm_round(f->x) * c.s - tw / 2, ty = c.oy + (float)lm_round(f->y) * c.s - size * 0.82f;
-        vkr_text(r, VKR_MONO_BOLD, size, tx + c.s, ty + c.s, RGBA(0x110f15, 0.85 * a), f->text);
-        vkr_text(r, VKR_MONO_BOLD, size, tx, ty, RGBA(f->color, a), f->text);
-    }
-
-    if (g->hit_flash > 0.01)
-        fr(&c, 0, 0, CANVAS_W, CANVAS_H, RGBA(0xf43fa5, g->hit_flash * 0.28));
-
     vkr_vignette(r, c.ox, c.oy, CANVAS_W * c.s, CANVAS_H * c.s, c.ox + CANVAS_W * 0.5f * c.s, c.oy + CANVAS_H * 0.5f * c.s,
                  (float)(CANVAS_W * 0.34) * c.s, (float)(CANVAS_W * 0.64) * c.s, VKR_RGB(10, 8, 14), 0.42f);
-
-    if (g->banner.active && g->banner.remaining > 0) {
-        double progress = 1 - g->banner.remaining / g->banner.duration;
-        double alpha = progress < 0.15 ? progress / 0.15 : progress > 0.82 ? (1 - progress) / 0.18 : 1;
-        alpha = lm_clamp(alpha, 0, 1);
-        double bw = 520, bh = 96;
-        double bx = (CANVAS_W - bw) / 2, by = (CANVAS_H - bh) / 2 - 12;
-        fr(&c, bx - 6, by - 6, bw + 12, bh + 12, RGBA(0x000000, 0.35 * alpha));
-        fr(&c, bx, by, bw, bh, RGBA(0x14101a, 0.94 * alpha));
-        stroke_rect(&c, bx + 1, by + 1, bw - 2, bh - 2, 2, RGBA(0xf5a623, alpha));
-        {
-            float gx = c.ox + (float)(bx + 24) * c.s, gy = c.oy + (float)(by + 52) * c.s, gw = (float)(bw - 48) * c.s, gh = 2 * c.s;
-            vkr_rect_gradh(r, gx, gy, gw * 0.5f, gh, RGBA(0xf5a623, alpha), RGBA(0xf43fa5, alpha));
-            vkr_rect_gradh(r, gx + gw * 0.5f, gy, gw * 0.5f, gh, RGBA(0xf43fa5, alpha), RGBA(0x2ce87d, alpha));
-        }
-        float ts = 25.0f * c.s, ss = 13.5f * c.s;
-        float w1 = vkr_text_width(r, VKR_DISPLAY, ts, g->banner.title);
-        float w2 = vkr_text_width(r, VKR_MONO_BOLD, ss, g->banner.subtitle);
-        float cxs = c.ox + CANVAS_W * 0.5f * c.s;
-        vkr_text(r, VKR_DISPLAY, ts, cxs - w1 / 2, c.oy + (float)(by + 10) * c.s, RGBA(0xf6efe2, alpha), g->banner.title);
-        vkr_text(r, VKR_MONO_BOLD, ss, cxs - w2 / 2, c.oy + (float)(by + 62) * c.s, RGBA(0xffe347, alpha), g->banner.subtitle);
-    }
+    draw_effects(&c, g, o);
 }

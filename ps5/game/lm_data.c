@@ -51,6 +51,7 @@ struct lm_perk_def const lm_perks[PERK_COUNT] = {
     [PERK_FEATHERSTEP] = {"Featherstep Slippers", "Featherstep", "Permanent mid-air flutter double-jump and extra ledge grace.", 0x2ce87d, 1},
     [PERK_EXTRA_HEARTH] = {"Heart of the Hearth", "+1 Hearth", "Gain +1 max Heart and restore all Hearts to full warmth.", 0xf43fa5, 1},
     [PERK_CHRONOMETER] = {"Master Chronometer", "Chronometer", "Permanently slows all cavern guardians & sparks by 20%.", 0x22e4f5, 1},
+    [PERK_GRIP_BOOTS] = {"Grip Boots", "Grip", "No more sliding about on the ice.", 0x9eeaff, 1},
 };
 
 struct lm_shop_def const lm_shop[SHOP_COUNT] = {
@@ -67,6 +68,7 @@ struct lm_shop_def const lm_shop[SHOP_COUNT] = {
     [SHOP_LANTERN_SHIELD] = {"Lantern Shield", "Shield", "A golden ward that absorbs a hit. Renews for the next 3 caverns only.", 1300, TIER_POWER, 0xf5a623, 1, -1},
     [SHOP_TEA_THERMOS] = {"Tea Thermos", "Tea", "A flask that drinks itself when your Air runs out: +38% Air and +150 points.", 600, TIER_POWER, 0xff9f43, 3, -1},
     [SHOP_STARLIGHT_MAGNET] = {"Starlight Magnet", "Magnet", "Press Triangle: pulls nearby keys and relics in for 10s. One use.", 500, TIER_POWER, 0xffe347, 1, -1},
+    [SHOP_GRIP_BOOTS] = {"Grip Boots", "Grip", "Hobnails for the Frost Vault. No more sliding on ice, for the whole run.", 1800, TIER_GEAR, 0x9eeaff, 1, PERK_GRIP_BOOTS},
     [SHOP_EXTRA_LIFE] = {"Spare Lantern", "+1 Life", "A luxury. Adds a life, and the next one costs 4,000 more. No discounts.", 4000, TIER_SUPPLY, 0xf43fa5, 0, -1},
     [SHOP_CONTINUE] = {"Continue Lantern", "Continue", "Out of lives? Carry on from the start of this world with 5 fresh ones. Hold up to 3.", 6000, TIER_SPECIAL, 0x2ce87d, 3, -1},
     [SHOP_CLOCKWORK_SLOW] = {"Clockwork Slow", "Slow", "Press Circle: guardians and conveyors run slower for 12s. One use.", 700, TIER_POWER, 0x22e4f5, 1, -1},

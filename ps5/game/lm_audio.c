@@ -111,53 +111,34 @@ lm_audio_init(void)
 
 /* ------------------------------------------------------------- title theme */
 
-static uint32_t
-le32(unsigned char const *p)
-{
-    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
-}
-
-/* Loads a 48 kHz 16-bit stereo WAV. Call after lm_audio_init() and before the audio thread starts.
-   On any failure the title keeps the synth tune. */
+/* Loads the 48 kHz stereo Ogg Vorbis theme and unpacks it whole. Call after lm_audio_init() and before the audio
+   thread starts. On any failure the title keeps the synth tune. */
 bool
 lm_audio_load_title_track(char const *path)
 {
-    unsigned char h[24];
-    bool fmt_ok = false;
     FILE *f = fopen(path, "rb");
     if (!f)
         return false;
-    if (fread(h, 1, 12, f) != 12 || memcmp(h, "RIFF", 4) || memcmp(h + 8, "WAVE", 4))
-        goto fail;
-    while (fread(h, 1, 8, f) == 8) {
-        uint32_t size = le32(h + 4);
-        long skip = (long)size + (long)(size & 1);
-        if (!memcmp(h, "fmt ", 4)) {
-            if (size < 16 || fread(h + 8, 1, 16, f) != 16)
-                goto fail;
-            /* PCM, 2 channels, 48000 Hz, 16 bits */
-            fmt_ok = h[8] == 1 && h[9] == 0 && h[10] == 2 && le32(h + 12) == 48000 && h[22] == 16;
-            skip -= 16;
-        } else if (!memcmp(h, "data", 4)) {
-            size_t frames = size / 4;
-            if (!fmt_ok || !frames)
-                goto fail;
-            int16_t *pcm = malloc(frames * 4);
-            if (!pcm || fread(pcm, 4, frames, f) != frames) {
-                free(pcm);
-                goto fail;
-            }
-            fclose(f);
-            A.track = pcm;
-            A.track_frames = frames;
-            return true;
+    unsigned char *file = NULL;
+    long size = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
+    if (size > 0 && size < (32 << 20) && fseek(f, 0, SEEK_SET) == 0) {
+        file = malloc((size_t)size);
+        if (file && fread(file, 1, (size_t)size, f) != (size_t)size) {
+            free(file);
+            file = NULL;
         }
-        if (fseek(f, skip, SEEK_CUR) != 0)
-            goto fail;
     }
-fail:
     fclose(f);
-    return false;
+    if (!file)
+        return false;
+    size_t frames = 0;
+    int16_t *pcm = lm_vorbis_decode(file, (int)size, &frames);
+    free(file);
+    if (!pcm)
+        return false;
+    A.track = pcm;
+    A.track_frames = frames;
+    return true;
 }
 
 /* ------------------------------------------------------------------ voices */
@@ -536,6 +517,34 @@ lm_audio_splash(void)
     SFX_GUARD();
     add_voice(BUS_SFX, W_SAW, 620, 90, 0.16, 0, 0.004, 0.16, 0.18, 0.2, 0, true);
     add_voice(BUS_SFX, W_SINE, 280, 720, 0.1, 0.07, 0.008, 0.18, 0.12, 0.14, 0, false);
+}
+
+/* the cube closing: a quick rising shimmer that stops dead */
+void
+lm_audio_freeze(void)
+{
+    SFX_GUARD();
+    for (int i = 0; i < 6; i++)
+        add_voice(BUS_SFX, W_SINE, 700 + i * 210, 760 + i * 230, 0.06, i * 0.035, 0.004, 0.13, 0.12, 0.14, 0, false);
+}
+
+/* ice breaking */
+void
+lm_audio_smash(void)
+{
+    static int const n[5] = {2100, 1500, 2600, 1180, 1850};
+    SFX_GUARD();
+    for (int i = 0; i < 5; i++)
+        add_voice(BUS_SFX, i % 2 ? W_SAW : W_TRIANGLE, n[i], n[i] * 0.6, 0.07, i * 0.018, 0.002, 0.09, 0.09, 0.11, 0, false);
+}
+
+/* a little warning chime */
+void
+lm_audio_tinkle(void)
+{
+    SFX_GUARD();
+    add_voice(BUS_SFX, W_SINE, 1760, 0, 0, 0, 0.003, 0.11, 0.14, 0.16, 0, false);
+    add_voice(BUS_SFX, W_SINE, 2350, 0, 0, 0.07, 0.003, 0.09, 0.14, 0.16, 0, false);
 }
 
 /* a gurgle: five bubbles on the way up */

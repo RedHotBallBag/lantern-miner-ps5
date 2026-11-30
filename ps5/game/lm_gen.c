@@ -61,15 +61,18 @@ rng_chance(struct rng *r, double p)
 
 /* ------------------------------------------------------------------- maps */
 
-enum { OP_FILL, OP_LADDER, OP_MOVER, OP_START, OP_EXIT, OP_KEY, OP_GEM, OP_CHEST, OP_FOE, OP_RAFT, OP_TIDE, OP_PLUG };
+enum { OP_FILL, OP_LADDER, OP_MOVER, OP_START, OP_EXIT, OP_KEY, OP_GEM, OP_CHEST, OP_FOE, OP_RAFT, OP_TIDE, OP_PLUG, OP_ICICLE, OP_VALVE, OP_ICYMOVER, OP_AIR, OP_SHRINE };
 struct op { uint8_t kind, arg, c0, r0, c1, r1; };
 struct level { char const *name, *hint; int biome, air; struct op const *ops; int n; };
 
 #include "lm_levels.inc"
 
+#include "lm_classic.inc"
+
 #define N_LEVELS ((int)(sizeof(k_levels) / sizeof(k_levels[0])))
 
 int lm_level_count(void) { return N_LEVELS; }
+int lm_classic_count(void) { return (int)(sizeof(k_classic) / sizeof(k_classic[0])); }
 
 /* ------------------------------------------------------------------- foes */
 
@@ -84,7 +87,7 @@ footing(struct lm_cavern const *cv, int c, int r)
 {
     int t = cv->tiles[r + 1][c];
     return open_for_foe(cv, c, r) &&
-           (t == T_SOLID || t == T_ONE_WAY || t == T_CONVEYOR_LEFT || t == T_CONVEYOR_RIGHT || t == T_CRUMBLE);
+           (t == T_SOLID || t == T_ONE_WAY || t == T_CONVEYOR_LEFT || t == T_CONVEYOR_RIGHT || t == T_CRUMBLE || t == T_ICE);
 }
 
 static void
@@ -114,17 +117,17 @@ add_foe(struct lm_cavern *cv, int kind, int c, int r, struct rng *rng)
     e.min_x = e.max_x = e.x;
     e.min_y = e.max_y = e.y;
 
-    if (kind == EN_BEETLE || kind == EN_CHARGER || kind == EN_BOUNCER || kind == EN_SPITTER) {
+    if (kind == EN_BEETLE || kind == EN_CHARGER || kind == EN_BOUNCER || kind == EN_SPITTER || kind == EN_PENGUIN) {
         int lo = c, hi = c;
         while (lo > c - 6 && footing(cv, lo - 1, r)) lo--;
         while (hi < c + 6 && footing(cv, hi + 1, r)) hi++;
         e.min_x = lo * TILE_SIZE + (hi > lo ? 6 : 3);
         e.max_x = (hi + 1) * TILE_SIZE - (hi > lo ? 28 : 27);
         e.x = lm_clamp(c * TILE_SIZE + 4, e.min_x, e.max_x);
-        e.y = r * TILE_SIZE + (kind == EN_BEETLE || kind == EN_CHARGER ? 10 : 8);
+        e.y = r * TILE_SIZE + (kind == EN_BEETLE || kind == EN_CHARGER ? 10 : kind == EN_PENGUIN ? 4 : 8);
         e.min_y = e.y - 50;
         e.max_y = e.y;
-        e.speed = (kind == EN_CHARGER ? 62 : kind == EN_BEETLE ? 58 : kind == EN_BOUNCER ? 46 : 0) * scale;
+        e.speed = (kind == EN_CHARGER ? 62 : kind == EN_BEETLE ? 58 : kind == EN_PENGUIN ? 52 : kind == EN_BOUNCER ? 46 : 0) * scale;
     } else if (kind == EN_GLOW_BAT) {
         int lo = c, hi = c;
         while (lo > c - 5 && open_for_foe(cv, lo - 1, r)) lo--;
@@ -150,6 +153,9 @@ add_foe(struct lm_cavern *cv, int kind, int c, int r, struct rng *rng)
         e.min_y = e.y - 38;
         e.max_y = e.y + 38;
         e.speed = 1.35 * scale;
+    } else if (kind == EN_SNOWMAN) { /* stands where it is put, and lobs frost along the row */
+        e.x = e.min_x = e.max_x = c * TILE_SIZE + 3;
+        e.y = e.min_y = e.max_y = r * TILE_SIZE;
     } else if (kind == EN_FISH) { /* lurks under the water and leaps up to the row it was given */
         e.speed = 1;
     } else { /* spider: its thread reaches up to whatever is overhead, and down as far as is clear */
@@ -199,13 +205,12 @@ roll_chest(struct rng *rng)
     return PU_TEA_THERMOS;
 }
 
-void
-lm_build_level(int index, bool mirror, char const *seed, int depth, struct lm_cavern *cv)
+static void
+build(struct level const *lv, int index, bool mirror, char const *seed, int depth, struct lm_cavern *cv)
 {
-    struct level const *lv = &k_levels[index];
     struct rng rng, luck;
     char key[160];
-    int foes = 0, gems = 0;
+    int foes = 0, gems = 0, bottles = 0;
     /* the foe budget is the difficulty curve: gentle for two caverns, four from the third, then a steady climb */
     static int const early[10] = {1, 2, 4, 4, 5, 5, 6, 7, 7, 8};
     int budget = depth <= 10 ? early[depth < 1 ? 0 : depth - 1] : (int)lm_min(12, 8 + lm_floor((depth - 10) * 0.4));
@@ -215,6 +220,9 @@ lm_build_level(int index, bool mirror, char const *seed, int depth, struct lm_ca
     snprintf(key, sizeof(key), "%s::chest::%d", seed, depth);
     rng_seed(&luck, key);
     memset(cv, 0, sizeof(*cv));
+    /* the Frost Vault is crowded on purpose: every foe on the map turns up */
+    if (lv->biome == BIOME_FROST_LANTERN)
+        budget = LM_MAX_ENEMIES;
     cv->depth = depth;
     cv->biome = lv->biome;
     cv->air_secs = lv->air;
@@ -248,13 +256,15 @@ lm_build_level(int index, bool mirror, char const *seed, int depth, struct lm_ca
         int c = COL(o->c0), r = o->r0;
         double x = c * TILE_SIZE + TILE_SIZE * 0.5, y = r * TILE_SIZE;
         switch (o->kind) {
-        case OP_MOVER: {
+        case OP_MOVER:
+        case OP_ICYMOVER: {
             if (cv->n_movers >= LM_MAX_MOVERS)
                 break;
             struct lm_mover *m = &cv->movers[cv->n_movers++];
             int w = o->arg;
             int a = mirror ? GRID_COLS - o->c0 - w : o->c0, b = mirror ? GRID_COLS - o->c1 - w : o->c1;
             m->width = w * TILE_SIZE;
+            m->icy = o->kind == OP_ICYMOVER;
             m->vertical = o->r0 != o->r1;
             m->min_x = (a < b ? a : b) * TILE_SIZE;
             m->max_x = (a < b ? b : a) * TILE_SIZE;
@@ -296,6 +306,33 @@ lm_build_level(int index, bool mirror, char const *seed, int depth, struct lm_ca
         case OP_PLUG:
             add_collect(cv, COL_PLUG, o->arg, 0, x, y + TILE_SIZE * 0.55, 0);
             break;
+        case OP_VALVE:
+            add_collect(cv, COL_VALVE, 0, 0, x, y + TILE_SIZE * 0.55, 0);
+            break;
+        case OP_ICICLE: { /* not part of the foe budget: the roof is the roof */
+            if (cv->n_enemies >= LM_MAX_ENEMIES)
+                break;
+            struct lm_enemy_spawn *e = &cv->enemies[cv->n_enemies++];
+            memset(e, 0, sizeof(*e));
+            e->kind = EN_ICICLE;
+            e->direction = 1;
+            e->phase = c * 0.7;
+            e->x = e->min_x = e->max_x = c * TILE_SIZE + 7;
+            double top = r * TILE_SIZE;
+            int above = r > 0 ? cv->tiles[r - 1][c] : T_SOLID;
+            /* ledges are thinner than their square, so reach up to the underside */
+            if (above == T_ONE_WAY || above == T_ICE || above == T_CONVEYOR_LEFT || above == T_CONVEYOR_RIGHT || above == T_CRUMBLE)
+                top -= TILE_SIZE - 12;
+            else if (above == T_MELT)
+                top -= TILE_SIZE - 10;
+            e->y = e->min_y = e->max_y = top;
+            break;
+        }
+        case OP_SHRINE:
+            cv->shrine.on = true;
+            cv->shrine.x = mirror ? CANVAS_W - o->c0 * TILE_SIZE : o->c0 * TILE_SIZE;
+            cv->shrine.y = r * TILE_SIZE;
+            break;
         case OP_START:
             cv->spawn.x = x;
             cv->spawn.y = y + TILE_SIZE - 26;
@@ -314,6 +351,10 @@ lm_build_level(int index, bool mirror, char const *seed, int depth, struct lm_ca
             break;
         case OP_GEM:
             add_collect(cv, COL_RELIC, 0, gems++ % 3, x, y + TILE_SIZE * 0.48, rng_next(&rng) * LM_PI * 2);
+            break;
+        case OP_AIR:
+            add_collect(cv, COL_AIR, 0, 0, x, y + TILE_SIZE * 0.48, rng_next(&rng) * LM_PI * 2);
+            bottles++;
             break;
         case OP_CHEST:
             /* luck: a little over half the caverns have their chest */
@@ -341,8 +382,8 @@ lm_build_level(int index, bool mirror, char const *seed, int depth, struct lm_ca
     }
 #undef COL
 
-    /* the gem furthest from the start is an air bottle instead, so topping up always means a detour */
-    {
+    /* where a map places no bottles of its own, the gem furthest from the start is one instead */
+    if (!bottles) {
         struct lm_collectable *far = NULL;
         double best = -1;
         for (int i = 0; i < cv->n_collect; i++) {
@@ -368,6 +409,32 @@ lm_build_level(int index, bool mirror, char const *seed, int depth, struct lm_ca
             l->sway_phase = rng_next(&rng) * LM_PI * 2;
             l->chain_length = chain;
         }
+    }
+}
+
+void
+lm_build_level(int index, bool mirror, char const *seed, int depth, struct lm_cavern *cv)
+{
+    build(&k_levels[index], index, mirror, seed, depth, cv);
+}
+
+void
+lm_build_classic(int index, struct lm_cavern *cv)
+{
+    index = index < 0 ? 0 : index >= lm_classic_count() ? lm_classic_count() - 1 : index;
+    build(&k_classic[index], N_LEVELS + index, false, "CLASSIC", 1, cv);
+    /* guardians stand where the original put them */
+    for (int i = 0; i < k_classic_guards[index].n; i++) {
+        struct classic_guard const *cg = &k_classic_guards[index].g[i];
+        struct lm_enemy_spawn *e = &cv->enemies[cv->n_enemies++];
+        memset(e, 0, sizeof(*e));
+        e->kind = cg->kind;
+        e->direction = cg->dir;
+        e->phase = i * 2.1;
+        e->x = cg->start * CLASSIC_PX;
+        e->min_x = cg->left * CLASSIC_PX;
+        e->max_x = cg->right * CLASSIC_PX;
+        e->y = e->min_y = e->max_y = cg->y * CLASSIC_PX + TILE_SIZE;
     }
 }
 

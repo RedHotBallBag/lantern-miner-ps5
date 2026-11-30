@@ -6,7 +6,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#define LEVELS_PER_COLUMN 14
+#define LEVELS_PER_COLUMN 13
 
 static void
 update_levels(struct app *a, struct app_input const *in)
@@ -62,17 +62,19 @@ draw_levels(struct app *a, struct vkr *r)
     }
     draw_cover(a, r, IMG_CAMP, HEX(0x55555f));
     ui_text_c(r, VKR_DISPLAY, 62, 960, 30, HEX(C_CREAM), "Cavern Select");
-    ui_text_c(r, VKR_SANS, 26, 960, 112, HEX(C_MUTED), "For testing. Nothing here is saved or scored.");
+    ui_text_c(r, VKR_SANS, 26, 960, 112, HEX(C_MUTED), "For testing. Nothing here is saved or scored. Dimmed names are old maps.");
     for (int i = 0; i < n; i++) {
         bool on = i == a->level_sel;
-        float x = 100 + (i / LEVELS_PER_COLUMN) * 870, y = 162 + (i % LEVELS_PER_COLUMN) * 55;
-        vkr_rrect(r, x, y, 850, 49, 10, on ? HEX(C_AMBER) : HEXA(C_PANEL, 0.92));
-        uint32_t world = lm_world_of(i + 1) == 2 ? HEX(C_CYAN) : lm_world_of(i + 1) == 1 ? HEX(C_YELLOW) : HEX(C_MUTED);
+        float x = 60 + (i / LEVELS_PER_COLUMN) * 606, y = 158 + (i % LEVELS_PER_COLUMN) * 59;
+        vkr_rrect(r, x, y, 590, 52, 10, on ? HEX(C_AMBER) : HEXA(C_PANEL, 0.92));
+        int w = lm_world_of(i + 1);
+        uint32_t world = w == 1 ? HEX(C_YELLOW) : w == 2 ? HEX(C_CYAN) : w == 3 ? HEX(0x9eeaff) : HEX(C_MUTED);
         snprintf(b, sizeof(b), "%02d", i + 1);
-        ui_text(r, VKR_MONO_BOLD, 28, x + 20, y + 9, on ? HEX(C_INK) : world, b);
-        ui_text(r, VKR_DISPLAY_SEMI, 28, x + 84, y + 8, on ? HEX(C_INK) : HEX(C_CREAM), names[i]);
-        if (lm_world_of(i + 1) > 2)
-            ui_text_r(r, VKR_MONO, 20, x + 832, y + 14, on ? HEX(C_INK) : HEX(C_DIM), "old map");
+        ui_text(r, VKR_MONO_BOLD, 26, x + 16, y + 12, on ? HEX(C_INK) : world, b);
+        float size = 25, wide = ui_text_w(r, VKR_DISPLAY_SEMI, size, names[i]);
+        if (wide > 500)
+            size *= 500 / wide;
+        ui_text(r, VKR_DISPLAY_SEMI, size, x + 66, y + 11, on ? HEX(C_INK) : w > 3 ? HEX(C_DIM) : HEX(C_CREAM), names[i]);
     }
     snprintf(b, sizeof(b), a->level_stocked ? "Stocked up: every power, 3 teas, 20,000 points" : "Empty pockets, as a new miner");
     ui_text_c(r, VKR_MONO_BOLD, 26, 960, 950, HEX(a->level_stocked ? C_GREEN : C_MUTED), b);
