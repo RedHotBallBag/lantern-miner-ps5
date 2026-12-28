@@ -6,7 +6,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#define LEVELS_PER_COLUMN 13
+#define LEVELS_PER_COLUMN 15
 
 static void
 update_levels(struct app *a, struct app_input const *in)
@@ -65,16 +65,16 @@ draw_levels(struct app *a, struct vkr *r)
     ui_text_c(r, VKR_SANS, 26, 960, 112, HEX(C_MUTED), "For testing. Nothing here is saved or scored. Dimmed names are old maps.");
     for (int i = 0; i < n; i++) {
         bool on = i == a->level_sel;
-        float x = 60 + (i / LEVELS_PER_COLUMN) * 606, y = 158 + (i % LEVELS_PER_COLUMN) * 59;
-        vkr_rrect(r, x, y, 590, 52, 10, on ? HEX(C_AMBER) : HEXA(C_PANEL, 0.92));
+        float x = 60 + (i / LEVELS_PER_COLUMN) * 606, y = 156 + (i % LEVELS_PER_COLUMN) * 52;
+        vkr_rrect(r, x, y, 590, 47, 10, on ? HEX(C_AMBER) : HEXA(C_PANEL, 0.92));
         int w = lm_world_of(i + 1);
-        uint32_t world = w == 1 ? HEX(C_YELLOW) : w == 2 ? HEX(C_CYAN) : w == 3 ? HEX(0x9eeaff) : HEX(C_MUTED);
+        uint32_t world = w == 1 ? HEX(C_YELLOW) : w == 2 ? HEX(C_CYAN) : w == 3 ? HEX(0x9eeaff) : w == 4 ? HEX(0x7fe0c8) : HEX(C_MUTED);
         snprintf(b, sizeof(b), "%02d", i + 1);
-        ui_text(r, VKR_MONO_BOLD, 26, x + 16, y + 12, on ? HEX(C_INK) : world, b);
+        ui_text(r, VKR_MONO_BOLD, 26, x + 16, y + 9, on ? HEX(C_INK) : world, b);
         float size = 25, wide = ui_text_w(r, VKR_DISPLAY_SEMI, size, names[i]);
         if (wide > 500)
             size *= 500 / wide;
-        ui_text(r, VKR_DISPLAY_SEMI, size, x + 66, y + 11, on ? HEX(C_INK) : w > 3 ? HEX(C_DIM) : HEX(C_CREAM), names[i]);
+        ui_text(r, VKR_DISPLAY_SEMI, size, x + 66, y + 8, on ? HEX(C_INK) : w > 4 ? HEX(C_DIM) : HEX(C_CREAM), names[i]);
     }
     snprintf(b, sizeof(b), a->level_stocked ? "Stocked up: every power, 3 teas, 20,000 points" : "Empty pockets, as a new miner");
     ui_text_c(r, VKR_MONO_BOLD, 26, 960, 950, HEX(a->level_stocked ? C_GREEN : C_MUTED), b);

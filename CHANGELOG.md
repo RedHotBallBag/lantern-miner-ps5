@@ -1,5 +1,29 @@
 # What's changed
 
+## v0.12.0 beta (Build 27)
+
+*The roof has come off. Staff are asked to hold on to something, preferably not each other.*
+
+**World 4: the Howling Heights**
+
+- **Ten caverns in the open air**, 31 to 40, making forty-four in all. There is nothing underneath most of them
+- **Gusts.** A whistle, and then it means it. They carry a jump a tremendous distance, or hand it straight back to you.
+  Several gaps cannot be crossed any other way
+- **Shelter.** Stand just downwind of a wall and the weather loses interest
+- **Updraughts**, which will take you up a chimney. Some only bother while it's blowing
+- **The Weathercock.** Touch it and the wind turns round. Nobody has explained this to the Met Office
+- **The Gull.** Flies its beat, squawks, has one go at you and carries on as if nothing happened
+- **The Runaway Barrel.** Quick on the way downwind, sulky on the way back
+- **Lead Weights** at Old Barnaby's. No gust shifts you while you're stood on them
+- **A washing line, a deckchair and the Lord Mayor's balloon**, none of which were properly tied down
+- **A new How to Play page** for the wind, and a new loading picture with a gull in it
+
+**Classic Caverns**
+
+- **Two more from Manic Miner:** Abandoned Uranium Workings and Eugene's Lair, making five. The landlord is in
+
+Your save carries over. If you were past cavern 30, you'll find the roof has gone.
+
 ## v0.11.0 beta (Build 26)
 
 *The heating has failed. Staff are advised to wear a second hat.*

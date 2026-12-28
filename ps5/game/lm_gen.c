@@ -61,7 +61,7 @@ rng_chance(struct rng *r, double p)
 
 /* ------------------------------------------------------------------- maps */
 
-enum { OP_FILL, OP_LADDER, OP_MOVER, OP_START, OP_EXIT, OP_KEY, OP_GEM, OP_CHEST, OP_FOE, OP_RAFT, OP_TIDE, OP_PLUG, OP_ICICLE, OP_VALVE, OP_ICYMOVER, OP_AIR, OP_SHRINE };
+enum { OP_FILL, OP_LADDER, OP_MOVER, OP_START, OP_EXIT, OP_KEY, OP_GEM, OP_CHEST, OP_FOE, OP_RAFT, OP_TIDE, OP_PLUG, OP_ICICLE, OP_VALVE, OP_ICYMOVER, OP_AIR, OP_SHRINE, OP_WIND, OP_UPDRAFT, OP_VANE };
 struct op { uint8_t kind, arg, c0, r0, c1, r1; };
 struct level { char const *name, *hint; int biome, air; struct op const *ops; int n; };
 
@@ -128,6 +128,21 @@ add_foe(struct lm_cavern *cv, int kind, int c, int r, struct rng *rng)
         e.min_y = e.y - 50;
         e.max_y = e.y;
         e.speed = (kind == EN_CHARGER ? 62 : kind == EN_BEETLE ? 58 : kind == EN_PENGUIN ? 52 : kind == EN_BOUNCER ? 46 : 0) * scale;
+    } else if (kind == EN_BARREL) {
+        int lo = c, hi = c;
+        while (lo > c - 7 && footing(cv, lo - 1, r)) lo--;
+        while (hi < c + 7 && footing(cv, hi + 1, r)) hi++;
+        e.min_x = lo * TILE_SIZE + (hi > lo ? 4 : 3);
+        e.max_x = (hi + 1) * TILE_SIZE - (hi > lo ? 26 : 25);
+        e.x = lm_clamp(c * TILE_SIZE + 4, e.min_x, e.max_x);
+        e.y = e.min_y = e.max_y = r * TILE_SIZE + 8;
+        e.speed = 56 * lm_min(1.3, scale);
+    } else if (kind == EN_GULL) { /* a beat of up to six tiles either side */
+        e.x = c * TILE_SIZE + 2;
+        e.min_x = lm_max(1, c - 6) * TILE_SIZE + 2;
+        e.max_x = lm_min(GRID_COLS - 2, c + 6) * TILE_SIZE + 2;
+        e.y = e.min_y = e.max_y = r * TILE_SIZE + 6;
+        e.speed = 64 * lm_min(1.3, scale);
     } else if (kind == EN_GLOW_BAT) {
         int lo = c, hi = c;
         while (lo > c - 5 && open_for_foe(cv, lo - 1, r)) lo--;
@@ -221,7 +236,7 @@ build(struct level const *lv, int index, bool mirror, char const *seed, int dept
     rng_seed(&luck, key);
     memset(cv, 0, sizeof(*cv));
     /* the Frost Vault is crowded on purpose: every foe on the map turns up */
-    if (lv->biome == BIOME_FROST_LANTERN)
+    if (lv->biome == BIOME_FROST_LANTERN || lv->biome == BIOME_HEIGHTS)
         budget = LM_MAX_ENEMIES;
     cv->depth = depth;
     cv->biome = lv->biome;
@@ -303,11 +318,31 @@ build(struct level const *lv, int index, bool mirror, char const *seed, int dept
             cv->tide.low_secs = o->arg;
             cv->tide.high_secs = o->c1;
             break;
+        case OP_WIND: /* c0 is 1 to blow left, 0 to blow right */
+            cv->wind.on = true;
+            cv->wind.dir = (o->c0 != 0) != mirror ? -1 : 1;
+            cv->wind.calm_secs = o->arg;
+            cv->wind.blow_secs = o->c1;
+            break;
+        case OP_UPDRAFT: {
+            if (cv->n_updrafts >= LM_MAX_UPDRAFTS)
+                break;
+            struct lm_updraft *u = &cv->updrafts[cv->n_updrafts++];
+            u->x0 = (mirror ? GRID_COLS - 1 - o->c1 : o->c0) * TILE_SIZE;
+            u->x1 = (mirror ? GRID_COLS - o->c0 : o->c1 + 1) * TILE_SIZE;
+            u->y0 = o->r0 * TILE_SIZE;
+            u->y1 = (o->r1 + 1) * TILE_SIZE;
+            u->gusting = o->arg != 0;
+            break;
+        }
         case OP_PLUG:
             add_collect(cv, COL_PLUG, o->arg, 0, x, y + TILE_SIZE * 0.55, 0);
             break;
         case OP_VALVE:
             add_collect(cv, COL_VALVE, 0, 0, x, y + TILE_SIZE * 0.55, 0);
+            break;
+        case OP_VANE:
+            add_collect(cv, COL_VANE, 0, 0, x, y + TILE_SIZE * 0.5, 0);
             break;
         case OP_ICICLE: { /* not part of the foe budget: the roof is the roof */
             if (cv->n_enemies >= LM_MAX_ENEMIES)
@@ -330,6 +365,7 @@ build(struct level const *lv, int index, bool mirror, char const *seed, int dept
         }
         case OP_SHRINE:
             cv->shrine.on = true;
+            cv->shrine.kind = o->arg;
             cv->shrine.x = mirror ? CANVAS_W - o->c0 * TILE_SIZE : o->c0 * TILE_SIZE;
             cv->shrine.y = r * TILE_SIZE;
             break;
@@ -435,6 +471,10 @@ lm_build_classic(int index, struct lm_cavern *cv)
         e->min_x = cg->left * CLASSIC_PX;
         e->max_x = cg->right * CLASSIC_PX;
         e->y = e->min_y = e->max_y = cg->y * CLASSIC_PX + TILE_SIZE;
+        if (cg->kind == EN_EUGENE) { /* he goes up and down instead */
+            e->min_x = e->max_x = e->x;
+            e->max_y = cg->right * CLASSIC_PX + TILE_SIZE;
+        }
     }
 }
 

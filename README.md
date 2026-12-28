@@ -3,7 +3,7 @@
 </p>
 
 <h1 align="center">Lantern Miner</h1>
-<p align="center">A cavern platformer for jailbroken PS5 · <b>Beta v0.11.0</b> (Build 26) · <code>PPSA58001</code></p>
+<p align="center">A cavern platformer for jailbroken PS5 · <b>Beta v0.12.0</b> (Build 27) · <code>PPSA58001</code></p>
 
 ![Title screen](docs/screenshots/01_title.png)
 
@@ -15,26 +15,23 @@ It's written in C with Vulkan.
 
 ## It's a beta
 
-So far there are **three finished worlds** (thirty caverns, the second flooded and the third frozen) plus **7 extra
-caverns** after them. The plan is 50 caverns across five worlds, with wind and fire still to come. I'll keep building it, so let me know if
-anything's odd or unfair.
+So far there are **four finished worlds** (forty caverns: the second flooded, the third frozen and the fourth very
+windy) plus **4 extra caverns** after them. The plan is 50 caverns across five worlds, with fire still to come. I'll keep
+building it, so let me know if anything's odd or unfair.
 
 What's new in each version is in the [change log](CHANGELOG.md).
 
-## New in 0.11.0: the Frost Vault
+## New in 0.12.0: the Howling Heights
 
-![The new loading picture](docs/screenshots/loading_frost_vault.png)
+![The new loading picture](docs/screenshots/loading_howling_heights.png)
 
-*The heating has failed.* Ten frozen caverns, 21 to 30, with plenty down there that wasn't there before:
+*The roof has come off.* Ten caverns in the open air, 31 to 40:
 
-- **Ice** that won't let you stop, **icicles** that chime and then drop, and **melting ledges**
-- **Frozen water** that gives way almost at once, and **icy lifts**
-- **The Snowman**, who shuts you in a cube of frost, and **the Assistant Manager**, a penguin who slides at you
-- **A boiler valve** that thaws the cavern, including things you were standing on
-- **Air** that drains faster the deeper you go, and **Grip Boots** at Barnaby's if the ice gets too much
-- **Three Classic Caverns** from *Manic Miner*, on the title screen
-- **Fixes:** guardians moved off the keys, an unused shield now survives a retry, fairer leaping fish, and a download
-  little over half the size
+- **Gusts** that carry a jump enormously far, or stop it dead, and **shelter** behind walls
+- **Updraughts** up the chimneys, and a **weathercock** that turns the wind round
+- **The Gull**, who squawks before having a go, and **the Runaway Barrel**
+- **Lead Weights** at Barnaby's, if you're fed up of being pushed about
+- **Two more Classic Caverns** from *Manic Miner*, making five
 
 Your save carries over. The [change log](CHANGELOG.md) has the lot.
 
@@ -44,11 +41,12 @@ Grab all the keys, get to the door and head down to the next cavern. Sounds easy
 
 - **Your air runs out**, and fast. Only the little bottles top it up, and deeper down it drains quicker
 - **Mind the drop.** Fall too far and you lose a life
-- **Twelve kinds of guardian**, from clockwork beetles to leaping fish, drop spiders and a penguin in a bowler hat
+- **Fourteen kinds of guardian**, from clockwork beetles to leaping fish, drop spiders, gulls and a penguin in a bowler hat
 - Ladders, lifts, moving platforms, conveyors, crumbling ledges and brambles
 - **World 2 is flooded**: rising tides, rafts that sink if you linger, and a plug you really shouldn't pull
 - **World 3 is frozen**: ice, falling icicles, melting ledges, thin ice over deep water, snowmen and a boiler valve
-- **Classic Caverns**: three caverns from *Manic Miner*, played the 1983 way
+- **World 4 is windy**: gusts, shelter, updraughts, a weathercock and nothing much to land on
+- **Classic Caverns**: five caverns from *Manic Miner*, played the 1983 way
 - **Chests are a gamble.** Some are treats, some give you lead boots, muddle your controls, leak your air or set something on you
 - **Old Barnaby's shop** every 5th cavern, with new stock each visit and powers you save for the right moment
 - **Lives are a luxury.** You get 5, with 2 hearts each, and buying more costs a fortune
@@ -65,12 +63,14 @@ Stuck? There's a **How to Play** screen on the title and pause menus, with a key
 ![Do Not Pull the Archbishop's Plug](docs/screenshots/level_19.png)
 ![Great Aunt Edna's Glacier](docs/screenshots/level_30.png)
 ![The Annual Parish Slip-Up](docs/screenshots/level_21.png)
+![Washing Day at Altitude](docs/screenshots/level_31.png)
+![The Lord Mayor's Runaway Balloon](docs/screenshots/level_40.png)
 ![The shop](docs/screenshots/09_shop.png)
 
 ## Classic Caverns
 
-Pick **Classic Caverns** on the title screen to play **Central Cavern**, **The Cold Room** and **The Menagerie** from
-*Manic Miner*. You get three lives, one touch costs one, and a jump goes where it's going. They're rebuilt with this
+Pick **Classic Caverns** on the title screen to play **Central Cavern**, **The Cold Room**, **The Menagerie**,
+**Abandoned Uranium Workings** and **Eugene's Lair** from *Manic Miner*. You get three lives, one touch costs one, and a jump goes where it's going. They're rebuilt with this
 game's own code and artwork, and nothing you do there touches your saved run. The original cavern designs and names
 are Matthew Smith's.
 
@@ -92,7 +92,7 @@ are Matthew Smith's.
 
 ## Install
 
-1. Download `LanternMiner-v0.11.0-beta.zip` from **Releases** and unzip it.
+1. Download `LanternMiner-v0.12.0-beta.zip` from **Releases** and unzip it.
 2. Copy the `PPSA58001` folder to `/data/homebrew/` on your PS5.
 3. Launch it and enjoy (or don't, and throw the pad).
 
@@ -100,7 +100,7 @@ Saves live in `/data/lantern-miner/`.
 
 ## Buy me a coffee
 
-If you're enjoying it, or you just want me to hurry up with World 4, you can
+If you're enjoying it, or you just want me to hurry up with World 5, you can
 [buy me a coffee](https://www.buymeacoffee.com/superfurry). Scan the code or click it.
 
 <a href="https://www.buymeacoffee.com/superfurry"><img src="docs/buy-me-a-coffee.png" width="220" alt="Buy me a coffee QR code"></a>

@@ -16,7 +16,7 @@
 
 struct snap {
     struct lm_classic m;
-    struct { double x; int dir; } e[4];
+    struct { double x, y; int dir; } e[4];
     uint8_t wear[MAX_WORN]; /* steps left on each crumbling block */
     int tick;
     unsigned got; /* keys taken on the way, in this search */
@@ -35,6 +35,7 @@ grab(struct snap *s, int tick)
     s->tick = tick;
     for (int i = 0; i < g.n_enemies; i++) {
         s->e[i].x = g.enemies[i].s.x;
+        s->e[i].y = g.enemies[i].s.y;
         s->e[i].dir = g.enemies[i].s.direction;
     }
     for (int i = 0; i < n_worn; i++) {
@@ -51,6 +52,7 @@ restore(struct snap const *s)
     g.cm = s->m;
     for (int i = 0; i < g.n_enemies; i++) {
         g.enemies[i].s.x = s->e[i].x;
+        g.enemies[i].s.y = s->e[i].y;
         g.enemies[i].s.direction = s->e[i].dir;
     }
     for (int i = 0; i < n_worn; i++) {
@@ -71,7 +73,7 @@ key_of(struct snap const *s)
 #define MIX(v) h = (h ^ (uint64_t)(int64_t)(v)) * 0x100000001b3ull
     MIX(s->got); MIX(s->m.x); MIX(s->m.y); MIX(s->m.jump); MIX(s->m.jump_dir); MIX(s->m.fall);
     MIX(s->m.forced); MIX(s->m.prev_dir); MIX(s->m.face);
-    for (int i = 0; i < 4; i++) { MIX(s->e[i].x * 4); MIX(s->e[i].dir); }
+    for (int i = 0; i < 4; i++) { MIX(s->e[i].x * 4); MIX(s->e[i].dir); if (i < fresh.n_enemies && fresh.enemies[i].s.kind == EN_EUGENE) MIX(s->e[i].y * 4); }
     for (int i = 0; i < n_worn; i++) MIX(!s->wear[i]); /* only whether it is still there, or there are too many places */
     return h | 1;
 }

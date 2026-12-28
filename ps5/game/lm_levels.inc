@@ -42,7 +42,15 @@
 #define ICYSLIDER(r, left0, left1, w) {OP_ICYMOVER, w, left0, r, left1, r}
 #define ICYLIFT(c, top, bottom, w) {OP_ICYMOVER, w, c, top, c, bottom}
 #define VALVE(c, r) {OP_VALVE, 0, c, r, 0, 0}
+/* wind. It waits `calm` seconds, warns, then blows for `blow`. Updrafts fill a box of tiles. */
+#define WIND_RIGHT(calm, blow) {OP_WIND, calm, 0, 0, blow, 0}
+#define WIND_LEFT(calm, blow) {OP_WIND, calm, 1, 0, blow, 0}
+#define UPDRAFT(c0, r0, c1, r1) {OP_UPDRAFT, 0, c0, r0, c1, r1}
+#define UPGUST(c0, r0, c1, r1) {OP_UPDRAFT, 1, c0, r0, c1, r1} /* only while the wind blows */
 #define SHRINE(c, r) {OP_SHRINE, 0, c, r, 0, 0} /* centred on the left edge of column c, standing on row r */
+#define WASHING(c, r) {OP_SHRINE, 1, c, r, 0, 0}  /* a washing line, scenery only */
+#define BALLOON(c, r) {OP_SHRINE, 2, c, r, 0, 0}  /* skin and ropes for the big balloon */
+#define VANE(c, r) {OP_VANE, 0, c, r, 0, 0}       /* touch it and the wind turns round */
 
 /* ------------------------------------------------------------- tier 1: learn one thing at a time */
 
@@ -131,30 +139,9 @@ static struct op const lv_towers[] = {
     FOE(EN_SPITTER, 29, 13), FOE(EN_BOUNCER, 5, 3), FOE(EN_PISTON, 24, 9), FOE(EN_WISP, 7, 8), FOE(EN_SPIDER, 27, 7),
 };
 
-static struct op const lv_rails[] = {
-    BLOCK(1, 12, 3, 16), PIT(4, 30),
-    SLIDER(12, 4, 12, 3), LIFT(16, 6, 12, 2), SLIDER(6, 19, 25, 3), LIFT(28, 6, 15, 2), SLIDER(15, 18, 24, 3),
-    LEDGE(4, 22, 23), LEDGE(9, 1, 2),
-    START(2, 11), EXIT(22, 3),
-    KEY(9, 10), KEY(16, 4), KEY(23, 13), KEY(29, 4), KEY(19, 13),
-    GEM(6, 10), GEM(28, 11), GEM(20, 4), CHEST(1, 8),
-    FOE(EN_GLOW_BAT, 10, 7), FOE(EN_GLOW_BAT, 22, 10), FOE(EN_WISP, 11, 15), FOE(EN_GLOW_BAT, 12, 3),
-    FOE(EN_WISP, 22, 9), FOE(EN_PISTON, 26, 10), FOE(EN_GLOW_BAT, 8, 5), FOE(EN_SPIDER, 14, 2),
-};
 
 /* ------------------------------------------------------------- tier 4: everything at once */
 
-static struct op const lv_brokenladders[] = {
-    BLOCK(1, 15, 4, 16), PIT(5, 30),
-    LEDGE(14, 6, 10), LEDGE(10, 8, 13), LEDGE(10, 17, 21), LEDGE(6, 15, 23), LEDGE(14, 24, 29), LEDGE(10, 25, 29),
-    LEDGE(6, 11, 12), LEDGE(6, 3, 8),
-    LADDER(9, 10, 13), LADDER(19, 6, 9), LADDER(27, 10, 13),
-    START(2, 14), EXIT(3, 5),
-    KEY(13, 9), KEY(24, 13), KEY(29, 9), KEY(22, 5), KEY(7, 5),
-    GEM(12, 5), GEM(18, 9), GEM(29, 13), CHEST(15, 5),
-    FOE(EN_BEETLE, 12, 9), FOE(EN_CHARGER, 20, 5), FOE(EN_GLOW_BAT, 15, 12), FOE(EN_BEETLE, 26, 13),
-    FOE(EN_SPITTER, 27, 9), FOE(EN_GLOW_BAT, 9, 3), FOE(EN_WISP, 23, 8), FOE(EN_PISTON, 15, 9), FOE(EN_SPIDER, 20, 2),
-};
 
 static struct op const lv_gauntlet[] = {
     BLOCK(1, 13, 24, 13), BLOCK(7, 9, 30, 9), BLOCK(1, 5, 24, 5),
@@ -180,16 +167,6 @@ static struct op const lv_heart[] = {
     FOE(EN_PISTON, 19, 10), FOE(EN_SPITTER, 29, 14), FOE(EN_WISP, 16, 13), FOE(EN_CHARGER, 22, 7), FOE(EN_SPIDER, 13, 1),
 };
 
-static struct op const lv_spire[] = {
-    BLOCK(1, 15, 4, 16), PIT(5, 30),
-    CRUMBLE(14, 7, 10), CRUMBLE(14, 13, 16), LEDGE(12, 19, 23), CRUMBLE(10, 26, 29), LEDGE(8, 19, 22),
-    CRUMBLE(8, 12, 15), LEDGE(6, 6, 9), CRUMBLE(4, 12, 18), LEDGE(4, 22, 27),
-    START(2, 14), EXIT(25, 3),
-    KEY(14, 13), KEY(28, 9), KEY(21, 7), KEY(7, 5), KEY(15, 3),
-    GEM(9, 13), GEM(13, 7), GEM(22, 11), CHEST(20, 11),
-    FOE(EN_GLOW_BAT, 11, 11), FOE(EN_WISP, 25, 6), FOE(EN_GLOW_BAT, 17, 10), FOE(EN_BEETLE, 8, 5),
-    FOE(EN_SPITTER, 23, 11), FOE(EN_WISP, 10, 10), FOE(EN_PISTON, 24, 9), FOE(EN_GLOW_BAT, 20, 2), FOE(EN_SPIDER, 19, 2),
-};
 
 static struct op const lv_abyss[] = {
     BLOCK(1, 14, 4, 16), BLOCK(27, 14, 30, 16), PIT(5, 26),
@@ -560,6 +537,141 @@ static struct op const lv_glacier[] = {
 };
 
 /* `air` is how many seconds a full tank lasts, set from the route times tools/check-levels.sh prints. */
+/* 31: three washing lines. Gusts carry you; the first long jump has ground under it */
+static struct op const lv_washing[] = {
+    WIND_RIGHT(3, 3), WASHING(14, 2),
+    BLOCK(1, 16, 17, 16), BLOCK(1, 12, 1, 13),
+    LEDGE(14, 1, 5), LEDGE(14, 13, 17), LEDGE(12, 20, 25), LEDGE(10, 27, 30),
+    LEDGE(10, 19, 21), LEDGE(8, 14, 18), LEDGE(8, 7, 11), LEDGE(8, 1, 4),
+    LEDGE(6, 1, 4), LEDGE(6, 12, 15), LEDGE(6, 23, 30),
+    START(2, 13), EXIT(28, 5),
+    AIR(2, 15), KEY(16, 13), KEY(23, 11), KEY(29, 9), KEY(16, 7), AIR(9, 7), KEY(2, 7), KEY(13, 5), KEY(24, 5),
+    GEM(22, 11), GEM(13, 13), GEM(30, 5), CHEST(2, 5),
+    FOE(EN_GULL, 9, 2), FOE(EN_GULL, 20, 2), FOE(EN_BEETLE, 12, 15), FOE(EN_WISP, 8, 11), FOE(EN_GLOW_BAT, 24, 15),
+};
+/* 32: a comb. Out into the wind over the teeth, back with it, then out again behind shelter */
+static struct op const lv_toupee[] = {
+    WIND_LEFT(3, 3),
+    BLOCK(1, 16, 5, 16), PIT(6, 30),
+    BLOCK(8, 14, 9, 16), BLOCK(13, 13, 14, 16), BLOCK(18, 13, 19, 16), BLOCK(23, 12, 24, 16), BLOCK(28, 11, 30, 16),
+    LEDGE(9, 27, 30), LEDGE(9, 16, 19), LEDGE(9, 6, 8), LEDGE(7, 1, 3),
+    LEDGE(5, 2, 11), LEDGE(5, 14, 30), BLOCK(9, 3, 9, 4), BLOCK(16, 3, 16, 4), BLOCK(23, 3, 23, 4),
+    START(2, 15), EXIT(28, 4),
+    KEY(13, 12), KEY(18, 12), AIR(23, 11), KEY(29, 10), KEY(19, 8), KEY(8, 8), AIR(2, 6), KEY(6, 4), KEY(25, 4),
+    GEM(14, 12), GEM(28, 8), GEM(30, 4), CHEST(11, 4),
+    FOE(EN_GLOW_BAT, 11, 14), FOE(EN_BARREL, 20, 4), FOE(EN_GULL, 14, 1), FOE(EN_WISP, 14, 7),
+    FOE(EN_GLOW_BAT, 21, 15),
+};
+/* 33: three chimneys, and no other way up. The middle one only draws while it blows */
+static struct op const lv_updraught[] = {
+    WIND_RIGHT(3, 3),
+    BLOCK(1, 16, 30, 16), PIT(13, 14), PIT(23, 24),
+    BLOCK(7, 4, 7, 13), BLOCK(10, 4, 10, 13), BLOCK(16, 4, 16, 13), BLOCK(19, 4, 19, 13),
+    UPDRAFT(8, 3, 9, 16), UPGUST(17, 3, 18, 16), UPDRAFT(26, 3, 27, 16),
+    LEDGE(14, 1, 3), LEDGE(12, 4, 6), LEDGE(5, 3, 6),
+    LEDGE(14, 12, 15), LEDGE(12, 11, 12), LEDGE(8, 13, 15), LEDGE(5, 11, 13),
+    LEDGE(14, 20, 22), LEDGE(11, 22, 24), LEDGE(7, 20, 22), LEDGE(5, 22, 24),
+    LEDGE(9, 28, 30), LEDGE(4, 28, 30),
+    BLOCK(1, 14, 1, 15), START(2, 15), EXIT(28, 3),
+    KEY(2, 13), KEY(5, 11), KEY(4, 4), KEY(12, 11), KEY(13, 7), AIR(12, 4), KEY(23, 10), KEY(21, 6), AIR(23, 4),
+    KEY(29, 8), KEY(17, 8),
+    GEM(14, 13), GEM(21, 13), GEM(5, 4), CHEST(30, 8),
+    FOE(EN_GULL, 13, 2), FOE(EN_GULL, 16, 2), FOE(EN_BARREL, 20, 15), FOE(EN_GLOW_BAT, 29, 12),
+    FOE(EN_SPIDER, 15, 1),
+};
+/* 34: a steeple up the middle, rotten boards out to the sides */
+static struct op const lv_vicar[] = {
+    WIND_LEFT(3, 3),
+    BLOCK(1, 16, 30, 16), PIT(8, 10), PIT(20, 28),
+    BLOCK(14, 13, 17, 16), LEDGE(14, 11, 13), LADDER(15, 7, 12), LEDGE(7, 13, 18), LADDER(16, 3, 6),
+    LEDGE(3, 14, 17),
+    LEDGE(7, 3, 5), LEDGE(11, 3, 8), CRUMBLE(12, 6, 9),
+    LEDGE(7, 20, 22), CRUMBLE(5, 24, 26), LEDGE(5, 29, 30), LEDGE(9, 27, 30), CRUMBLE(11, 23, 25),
+    START(2, 15), EXIT(15, 2),
+    KEY(4, 6), KEY(4, 10), KEY(8, 11), AIR(18, 15), KEY(17, 6), AIR(21, 6), KEY(25, 4), KEY(30, 4), KEY(28, 8),
+    KEY(24, 10),
+    GEM(12, 13), GEM(14, 6), GEM(7, 10), CHEST(30, 8),
+    FOE(EN_GULL, 6, 2), FOE(EN_GULL, 24, 1), FOE(EN_WISP, 11, 9), FOE(EN_GLOW_BAT, 26, 14), DRIP(20, 1),
+};
+/* 35: islands over nothing at all. Long jumps with the wind, short ones against it */
+static struct op const lv_deckchair[] = {
+    WIND_RIGHT(3, 3),
+    PIT(1, 30), BLOCK(1, 12, 4, 13), BLOCK(1, 10, 1, 11),
+    LEDGE(12, 12, 15), LEDGE(12, 23, 26), LEDGE(10, 28, 30), SLIDER(14, 5, 17, 3),
+    LEDGE(10, 18, 20), LEDGE(8, 13, 16), LEDGE(8, 9, 12), LEDGE(8, 3, 6),
+    LEDGE(6, 1, 4), LEDGE(6, 12, 15), LEDGE(6, 23, 26), LEDGE(4, 27, 30),
+    START(2, 11), EXIT(28, 3),
+    KEY(13, 11), KEY(24, 11), KEY(29, 9), KEY(16, 7), AIR(11, 7), KEY(4, 7), AIR(2, 5), KEY(12, 5), KEY(23, 5),
+    GEM(9, 7), GEM(3, 5), GEM(14, 5), CHEST(1, 5),
+    FOE(EN_GULL, 8, 2), FOE(EN_GULL, 19, 2), FOE(EN_GULL, 18, 9), FOE(EN_WISP, 27, 6),
+};
+/* 36: a pyramid of boards that will not wait */
+static struct op const lv_bishop[] = {
+    WIND_LEFT(3, 3),
+    BLOCK(1, 16, 30, 16), PIT(8, 11), PIT(20, 23),
+    CRUMBLE(14, 3, 6), CRUMBLE(14, 25, 28), LEDGE(12, 7, 10), CRUMBLE(12, 21, 24), CRUMBLE(10, 11, 13),
+    CRUMBLE(10, 18, 20), LEDGE(8, 14, 17), CRUMBLE(6, 10, 12), CRUMBLE(6, 19, 21), CRUMBLE(4, 14, 17),
+    LEDGE(8, 3, 6), LEDGE(6, 25, 28),
+    BLOCK(17, 14, 17, 15), START(16, 15), EXIT(15, 3),
+    KEY(4, 13), KEY(27, 13), KEY(8, 11), KEY(23, 11), AIR(19, 9), KEY(4, 7), AIR(15, 7), KEY(27, 5), KEY(11, 5),
+    GEM(26, 13), GEM(12, 9), GEM(20, 5), CHEST(3, 7),
+    FOE(EN_GULL, 6, 2), FOE(EN_GULL, 24, 2), FOE(EN_BARREL, 27, 15), FOE(EN_WISP, 16, 11), FOE(EN_GLOW_BAT, 2, 5),
+};
+/* 37: three railway lines and nothing under any of them */
+static struct op const lv_rails[] = {
+    WIND_RIGHT(3, 3),
+    PIT(1, 30), BLOCK(1, 12, 1, 13),
+    LEDGE(14, 1, 4), SLIDER(14, 6, 12, 3), LEDGE(14, 15, 17), SLIDER(14, 19, 25, 3), LEDGE(14, 28, 30),
+    LEDGE(12, 28, 30), LEDGE(10, 26, 30), SLIDER(10, 18, 23, 3), LEDGE(10, 14, 16), SLIDER(10, 6, 11, 3),
+    LEDGE(10, 1, 4), LEDGE(8, 1, 3), LEDGE(6, 1, 4), SLIDER(6, 6, 11, 3), LEDGE(6, 14, 16), LEDGE(6, 24, 27),
+    LEDGE(4, 28, 30),
+    START(2, 13), EXIT(28, 3),
+    KEY(16, 13), KEY(29, 13), AIR(29, 9), KEY(15, 9), KEY(9, 9), KEY(2, 9), AIR(2, 7), KEY(15, 5), KEY(25, 5),
+    GEM(27, 9), GEM(3, 5), GEM(14, 5), CHEST(30, 3),
+    FOE(EN_GULL, 9, 2), FOE(EN_GULL, 20, 2), FOE(EN_GULL, 21, 7), FOE(EN_WISP, 22, 12),
+};
+/* 38: out with the wind, turn it at the vane, and ride it home one floor up */
+static struct op const lv_weathercock[] = {
+    WIND_RIGHT(3, 3),
+    BLOCK(1, 16, 30, 16),
+    LEDGE(14, 1, 8), LEDGE(14, 16, 19), LEDGE(14, 27, 30), LEDGE(12, 28, 30),
+    LEDGE(10, 24, 28), LEDGE(10, 13, 16), LEDGE(10, 2, 5), LEDGE(8, 1, 3),
+    LEDGE(6, 6, 10), LEDGE(6, 13, 17), LEDGE(4, 19, 23),
+    BLOCK(1, 12, 1, 13), START(2, 13), EXIT(20, 3),
+    KEY(7, 13), KEY(17, 13), KEY(27, 13), VANE(29, 11), KEY(26, 9), KEY(15, 9), KEY(4, 9), AIR(2, 7), KEY(8, 5),
+    KEY(15, 5), AIR(22, 15),
+    GEM(18, 13), GEM(3, 9), GEM(9, 5), CHEST(23, 3),
+    FOE(EN_GULL, 11, 2), FOE(EN_GULL, 23, 6), FOE(EN_GULL, 13, 11), FOE(EN_BEETLE, 12, 15), FOE(EN_WISP, 21, 8),
+};
+/* 39: an icy funnel over a hole, then home along the top */
+static struct op const lv_sleet[] = {
+    WIND_LEFT(3, 3),
+    PIT(1, 30),
+    BLOCK(1, 8, 3, 9), ICE(10, 4, 6), ICE(12, 7, 9), ICE(14, 10, 12), ICE(14, 14, 16), ICE(14, 19, 21),
+    ICE(12, 22, 24), ICE(10, 25, 27), BLOCK(28, 8, 30, 9),
+    LEDGE(8, 19, 22), LEDGE(8, 9, 11), LEDGE(6, 3, 6), LEDGE(4, 8, 11), LEDGE(4, 14, 18),
+    START(2, 7), EXIT(15, 3),
+    KEY(11, 13), KEY(15, 13), KEY(20, 13), AIR(23, 11), KEY(29, 7), KEY(21, 7), KEY(10, 7), AIR(8, 11), KEY(4, 5),
+    KEY(9, 3),
+    GEM(10, 13), GEM(19, 7), GEM(3, 5), CHEST(18, 3),
+    FOE(EN_PENGUIN, 5, 9), FOE(EN_SNOWMAN, 26, 9), FOE(EN_GULL, 9, 1), FOE(EN_GULL, 23, 3),
+    FOE(EN_GLOW_BAT, 16, 10), DRIP(17, 1),
+};
+/* 40: all the way round the balloon and into the basket */
+static struct op const lv_balloon[] = {
+    WIND_RIGHT(3, 3), BALLOON(16, 7),
+    PIT(1, 30),
+    BLOCK(13, 4, 18, 4), BLOCK(12, 5, 19, 9), BLOCK(13, 10, 18, 10), BLOCK(14, 13, 17, 13), BLOCK(1, 13, 1, 14),
+    LEDGE(15, 1, 5), LEDGE(15, 13, 16), LEDGE(15, 24, 30), UPDRAFT(29, 3, 30, 14),
+    LEDGE(11, 24, 27), LEDGE(7, 23, 26), LEDGE(4, 23, 27), LEDGE(4, 20, 21),
+    LEDGE(4, 8, 10), LEDGE(6, 2, 5), LEDGE(8, 6, 9), LEDGE(10, 1, 4), LEDGE(12, 6, 9),
+    START(2, 14), EXIT(15, 12),
+    KEY(15, 14), KEY(27, 14), KEY(25, 10), KEY(24, 6), AIR(25, 3), KEY(15, 3), KEY(3, 5), AIR(8, 7), KEY(2, 9),
+    KEY(7, 11),
+    GEM(28, 14), GEM(9, 3), GEM(21, 3), CHEST(17, 12),
+    FOE(EN_GULL, 7, 2), FOE(EN_GULL, 24, 1), FOE(EN_GULL, 24, 12), FOE(EN_GULL, 6, 13), FOE(EN_WISP, 11, 7),
+};
+
 #define LV(map, title, hint, biome, air) {title, hint, biome, air, map, (int)(sizeof(map) / sizeof(map[0]))}
 
 /* The campaign, in order: ten caverns to a world. Worlds 1 to 3 are finished; the caverns after them are earlier
@@ -598,9 +710,16 @@ static struct level const k_levels[] = {
     LV(lv_immersion, "Who Left the Immersion On?", "Keys first, then the valve", BIOME_FROST_LANTERN, 24),
     LV(lv_glacier, "Great Aunt Edna's Glacier", "Everything, and frozen", BIOME_FROST_LANTERN, 29),
 
-    LV(lv_rails, "Rail Replacement Bus Not Provided", "No solid ground", BIOME_AMETHYST_GROTTO, 30),
-    LV(lv_brokenladders, "Ladders Condemned by the Vicar", "Climb, leap, climb", BIOME_AMETHYST_GROTTO, 30),
-    LV(lv_spire, "The Bishop's Crumbly Bit", "It all gives way", BIOME_AMETHYST_GROTTO, 27),
+    LV(lv_washing, "Washing Day at Altitude", "Jump when it blows", BIOME_HEIGHTS, 34),
+    LV(lv_toupee, "Mr Pemberton's Unsecured Toupee", "Shelter, then leap", BIOME_HEIGHTS, 40),
+    LV(lv_updraught, "Kindly Do Not Feed the Updraught", "Only the draught goes up", BIOME_HEIGHTS, 44),
+    LV(lv_vicar, "Ladders Condemned by the Vicar", "Do not linger", BIOME_HEIGHTS, 42),
+    LV(lv_deckchair, "Deckchair Last Seen Over Skegness", "Mind the drop", BIOME_HEIGHTS, 36),
+    LV(lv_bishop, "The Bishop's Crumbly Bit", "Up before it gives way", BIOME_HEIGHTS, 44),
+    LV(lv_rails, "Rail Replacement Bus Not Provided", "No solid ground", BIOME_HEIGHTS, 40),
+    LV(lv_weathercock, "The Weathercock Has Views", "Turn the wind round", BIOME_HEIGHTS, 46),
+    LV(lv_sleet, "Sleet, and Then Some Bees", "Ice, and a big hole", BIOME_HEIGHTS, 34),
+    LV(lv_balloon, "The Lord Mayor's Runaway Balloon", "Round and round and in", BIOME_HEIGHTS, 42),
     LV(lv_works, "Sausage Rethinking Plant No. 2", "Nothing stands still", BIOME_CLOCKWORK_CELLAR, 30),
     LV(lv_heart, "Local Man Marries Cuckoo Clock", "Keep time or fall", BIOME_CLOCKWORK_CELLAR, 32),
     LV(lv_gauntlet, "Attack of the Livid Teasmades", "No room to hide", BIOME_CLOCKWORK_CELLAR, 54),

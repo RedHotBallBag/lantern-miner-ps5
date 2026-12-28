@@ -13,7 +13,7 @@
 #include <string.h>
 #include "lm.h"
 
-#define MAX_NODES 200000
+#define MAX_NODES 600000
 #define HZ 120
 
 #define MAX_WORN 128 /* crumbling, melting and frozen tiles in one cavern */
@@ -21,8 +21,9 @@
 struct snap {
     struct lm_player p;
     struct lm_mover m[LM_MAX_MOVERS];
-    double t, tide, water, drain_y, drain_to;
+    double t, tide, wind, water, drain_y, drain_to;
     bool thawed;
+    int wind_dir;
     struct lm_enemy e[LM_MAX_ENEMIES];
     struct lm_projectile shot[MAX_SHOTS];
     int n_shot;
@@ -34,9 +35,10 @@ static struct lm_game g;
 static struct node *nodes;
 static int *heap, n_nodes, n_heap;
 static uint8_t *seen;
-static bool foes_in;
+static bool foes_in, weighted; /* weighted: play with the Lead Weights on */
 static struct { uint8_t r, c; } worn_at[MAX_WORN];
 static int n_worn;
+static int wind_at_first; /* a vane works once, so a turned wind means it is spent */
 #define SEEN_BITS (1u << 24)
 
 static void
@@ -73,10 +75,12 @@ grab(struct snap *s)
     memcpy(s->m, g.movers, sizeof(s->m));
     s->t = g.elapsed;
     s->tide = g.tide_clock;
+    s->wind = g.wind_clock;
     s->water = g.water_y;
     s->drain_y = g.drain_y;
     s->drain_to = g.drain_to;
     s->thawed = g.thawed;
+    s->wind_dir = g.cavern.wind.dir;
     memcpy(s->e, g.enemies, sizeof(s->e));
     s->n_shot = g.n_proj < MAX_SHOTS ? g.n_proj : MAX_SHOTS;
     memcpy(s->shot, g.proj, (size_t)s->n_shot * sizeof(s->shot[0]));
@@ -95,10 +99,15 @@ restore(struct snap const *s)
     memcpy(g.movers, s->m, sizeof(s->m));
     g.elapsed = s->t;
     g.tide_clock = s->tide;
+    g.wind_clock = s->wind;
+    g.wind_vx = lm_wind_at(&g.cavern.wind, s->wind, &g.wind_phase);
     g.water_y = s->water;
     g.drain_y = s->drain_y;
     g.drain_to = s->drain_to;
     g.thawed = s->thawed;
+    g.cavern.wind.dir = s->wind_dir;
+    for (int i = 0; i < g.cavern.n_collect; i++)
+        g.cavern.collect[i].collected = g.cavern.collect[i].kind == COL_VANE && s->wind_dir != wind_at_first;
     memcpy(g.enemies, s->e, sizeof(s->e));
     g.n_proj = s->n_shot;
     memcpy(g.proj, s->shot, (size_t)s->n_shot * sizeof(s->shot[0]));
@@ -184,6 +193,16 @@ tide_step(void)
     return (int)(lm_fmod(g.tide_clock, period) * 2) & 255;
 }
 
+/* where the gusts are in their cycle, in quarter seconds: any coarser and a short wait looks like no wait */
+static int
+wind_step(void)
+{
+    struct lm_wind const *w = &g.cavern.wind;
+    if (!w->on)
+        return 0;
+    return (int)(lm_fmod(g.wind_clock, w->calm_secs + WIND_WARNING + w->blow_secs) * 4) & 63;
+}
+
 /* Is there still a safe way on from here, `moves` actions ahead? A skid that ends in brambles does not count as
    having arrived. */
 static bool
@@ -210,6 +229,8 @@ search(struct snap *from, int target)
 {
     double tx = target >= 0 ? g.cavern.collect[target].x : g.cavern.portal.x + TILE_SIZE;
     double ty = target >= 0 ? g.cavern.collect[target].y : g.cavern.portal.y + TILE_SIZE;
+    if (target >= 0 && g.cavern.collect[target].kind == COL_VANE && from->wind_dir != wind_at_first)
+        return true; /* brushed past on the way to something else */
     memset(seen, 0, SEEN_BITS / 8);
     n_nodes = n_heap = 0;
     nodes[0].s = *from;
@@ -222,7 +243,6 @@ search(struct snap *from, int target)
         for (unsigned k = 0; k < sizeof(acts) / sizeof(acts[0]); k++) {
             bool hit = false;
             restore(&nodes[id].s);
-            for (int i = 0; i < g.cavern.n_collect; i++) g.cavern.collect[i].collected = false;
             if (!play(&acts[k], target, &hit))
                 continue;
             if (hit) {
@@ -242,6 +262,8 @@ search(struct snap *from, int target)
                            (uint64_t)(p->rider >= 0 ? (int)(g.movers[p->rider].sink * 2.9) : 0) << 38 |
                            (uint64_t)(g.drain_to / TILE_SIZE) << 41 |
                            (uint64_t)g.thawed << 47 |
+                           (uint64_t)wind_step() << 54 |
+                           (uint64_t)(g.cavern.wind.dir < 0) << 60 |
                            (uint64_t)(p->on_ice ? (int)(p->vx / 45) + 8 : 0) << 48; /* speed matters more on ice */
             for (int i = 0; i < n_worn; i++) /* so does which ledges have given way */
                 if (g.crumble[worn_at[i].r][worn_at[i].c].state == CR_BROKEN)
@@ -267,6 +289,7 @@ set_up(int level, bool mirror, int depth, bool with_foes)
     lm_start_run(&g, "CHECK-100");
     g.depth = depth;
     lm_build_level(level, mirror, "CHECK-100", depth, &g.cavern);
+    wind_at_first = g.cavern.wind.dir;
     g.n_movers = g.cavern.n_movers;
     memcpy(g.movers, g.cavern.movers, sizeof(g.movers));
     lm_reset_water(&g);
@@ -297,7 +320,7 @@ static char const *
 kind_name(int kind)
 {
     return kind == COL_KEY ? "key" : kind == COL_CHEST ? "chest" : kind == COL_AIR ? "air bottle" :
-           kind == COL_PLUG ? "plug" : kind == COL_VALVE ? "valve" : "gem";
+           kind == COL_PLUG ? "plug" : kind == COL_VALVE ? "valve" : kind == COL_VANE ? "vane" : "gem";
 }
 
 static void
@@ -330,14 +353,14 @@ gather(struct snap *at, bool everything, char const *name, bool mirror, int dept
             for (int i = 0; i < g.cavern.n_collect; i++) {
                 int kind = g.cavern.collect[i].kind;
                 double d = lm_hypot(g.cavern.collect[i].x - at->p.x, g.cavern.collect[i].y - at->p.y);
-                if (!done[i] && !tried[i] && kind != COL_VALVE && (everything || kind == COL_KEY || kind == COL_AIR) && d < bd) {
+                if (!done[i] && !tried[i] && kind != COL_VALVE && kind != COL_VANE && (everything || kind == COL_KEY || kind == COL_AIR) && d < bd) {
                     bd = d;
                     best = i;
                 }
             }
             /* a boiler valve is left until there is nothing else to be had, as it takes the ice away */
             for (int i = 0; best < 0 && i < g.cavern.n_collect; i++)
-                if (g.cavern.collect[i].kind == COL_VALVE && !done[i] && !tried[i])
+                if ((g.cavern.collect[i].kind == COL_VALVE || g.cavern.collect[i].kind == COL_VANE) && !done[i] && !tried[i])
                     best = i;
             if (best < 0)
                 break;
@@ -364,6 +387,7 @@ static bool
 designed_run(int level, bool mirror, int depth, bool with_foes)
 {
     set_up(level, mirror, depth, with_foes);
+    g.perks[PERK_LEAD_WEIGHTS] = weighted;
     struct snap at;
     grab(&at);
     double air = MAX_AIR, then = 0, low = MAX_AIR;
@@ -371,7 +395,7 @@ designed_run(int level, bool mirror, int depth, bool with_foes)
     for (int i = 0; i <= g.cavern.n_collect; i++) {
         bool door = i == g.cavern.n_collect;
         int kind = door ? -1 : g.cavern.collect[i].kind;
-        if (!door && kind != COL_KEY && kind != COL_AIR && kind != COL_VALVE && kind != COL_PLUG)
+        if (!door && kind != COL_KEY && kind != COL_AIR && kind != COL_VALVE && kind != COL_VANE && kind != COL_PLUG)
             continue;
         if (!search(&at, door ? -1 : i)) {
             if (door)
@@ -405,7 +429,7 @@ static bool
 designed(int level)
 {
     set_up(level, false, level + 1, false);
-    return g.cavern.biome == BIOME_FROST_LANTERN;
+    return g.cavern.biome == BIOME_FROST_LANTERN || g.cavern.biome == BIOME_HEIGHTS;
 }
 
 static bool
@@ -424,6 +448,13 @@ solve(int level, bool mirror, int depth)
         /* foes and all, at the speed it is really played at */
         if (depth == level + 1 && !designed_run(level, mirror, depth, true))
             ok = false;
+        set_up(level, mirror, depth, false);
+        if (depth == level + 1 && g.cavern.wind.on) { /* the shop's weights must never shut a cavern */
+            weighted = true;
+            if (!designed_run(level, mirror, depth, false))
+                ok = false;
+            weighted = false;
+        }
     } else if (depth != 50) {
         /* again from the start, taking only the keys and the air bottle */
         set_up(level, mirror, depth, false);

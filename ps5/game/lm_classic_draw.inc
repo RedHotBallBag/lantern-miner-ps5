@@ -59,6 +59,16 @@ static char const *const k_zx_lattice[] = {"##....##", "###..###", ".##..##.", "
 static char const *const k_zx_spider[] = {"...##...", "##.##.##", "..####..", "##.##.##", "..####..", ".#.##.#.",
                                           "##....##", "..#..#.."};
 
+static char const *const k_zx_star[] = {"...#....", "...#....", "...#....", ".#.#.#..", "..###...", "##.#.##.",
+                                        "..###...", ".#.#.#.."};
+
+/* The landlord of the last room: flat cap, spectacles, a moustache of real consequence. All our own. */
+static char const *const k_zx_landlord[] = {
+    "....########....", "...##########...", "..############..", "##############..", "...#........#...",
+    "..#.###..###.#..", "..#.#.####.#.#..", "..#.###..###.#..", "..#....##....#..", "..##..####..##..",
+    "..############..", "..##.######.##..", "...#........#...", "...##..##..##...", "....########....",
+    "......####......"};
+
 /*
  * Each cavern's colours: paper, floors, brick and its mortar, conveyor, plants and the door. A cavern may also have
  * its own floor, wall and nasty, a second colour for the crumbling floor, and threads to hang things from.
@@ -68,6 +78,7 @@ struct zx_room {
     uint32_t paper, floor, brick, mortar, belt, plant, door, bars, crumble;
     char const *const *floor_art, *const *wall_art, *const *plant_art;
     struct zx_thread thread[2];
+    uint32_t drip; /* icicles, where they are not cyan */
 };
 static struct zx_room const k_zx_rooms[] = {
     {ZX_BLACK, ZX_RED, ZX_RED, ZX_YELLOW, ZX_GREEN, ZX_GREEN, ZX_BLUE, ZX_YELLOW, ZX_RED, /* Central Cavern */
@@ -76,6 +87,10 @@ static struct zx_room const k_zx_rooms[] = {
      NULL, NULL, NULL, {{0, 0, 0}}},
     {ZX_BLACK, 0x00ffff, ZX_BLUE, ZX_CYAN, ZX_RED, ZX_MAGENTA, ZX_BLUE, ZX_YELLOW, 0x00a8a8, /* The Menagerie */
      k_zx_check, k_zx_lattice, k_zx_spider, {{18, 1, 1}, {1, 9, 11}}},
+    {ZX_BLACK, ZX_YELLOW, ZX_BLUE, ZX_CYAN, ZX_MAGENTA, ZX_CYAN, ZX_BLUE, ZX_YELLOW, 0xa8a800, /* Uranium Workings */
+     NULL, NULL, k_zx_star, {{0, 0, 0}}},
+    {ZX_RED, ZX_CYAN, ZX_YELLOW, ZX_CYAN, ZX_YELLOW, ZX_YELLOW, ZX_RED, ZX_WHITE, ZX_GREEN, /* Eugene's Lair */
+     NULL, NULL, NULL, {{0, 0, 0}}, ZX_MAGENTA},
 };
 
 static struct zx_room const *
@@ -123,7 +138,7 @@ draw_classic_tiles(struct wc const *c, struct lm_game const *g, double time)
             } else if (t == T_BRAMBLE) {
                 tile_art(c, col, row, room->plant_art ? room->plant_art : k_zx_plant, 8, RGB(room->plant));
             } else if (t == T_ICICLE) {
-                tile_art(c, col, row, k_zx_icicle, 8, RGB(ZX_CYAN));
+                tile_art(c, col, row, k_zx_icicle, 8, RGB(room->drip ? room->drip : ZX_CYAN));
             }
         }
     }
@@ -168,7 +183,17 @@ draw_classic_cavern(struct wc const *c, struct lm_game const *g)
     for (int i = 0; i < g->cavern.n_collect; i++)
         if (!g->cavern.collect[i].collected)
             draw_classic_key(c, &g->cavern.collect[i], time);
-    for (int i = 0; i < g->n_enemies; i++)
-        draw_big_enemy(c, &g->enemies[i], time);
+    for (int i = 0; i < g->n_enemies; i++) {
+        struct lm_enemy const *e = &g->enemies[i];
+        if (e->s.kind != EN_EUGENE) {
+            draw_big_enemy(c, e, time);
+            continue;
+        }
+        /* with the keys gone he turns every colour going */
+        static uint32_t const cross[4] = {ZX_MAGENTA, ZX_YELLOW, ZX_CYAN, ZX_GREEN};
+        double u = e->width / 16.0;
+        bitmap(c, e->s.x, e->s.y, u, u, k_zx_landlord, 16, false,
+               RGB(g->portal_unlocked ? cross[(int)(time * 8) % 4] : ZX_WHITE));
+    }
     draw_big_player(c, &g->player, time, RGB(lm_biomes[g->cavern.biome].lantern_glow));
 }

@@ -556,6 +556,15 @@ lm_audio_tide(void)
         add_voice(BUS_SFX, W_SINE, 120 + i * 34, 260 + i * 50, 0.12, i * 0.13, 0.01, 0.2, 0.13, 0.15, 0, false);
 }
 
+/* a rising whistle before a gust */
+void
+lm_audio_gust(void)
+{
+    SFX_GUARD();
+    add_voice(BUS_SFX, W_SINE, 420, 900, 0.7, 0, 0.3, 0.09, 0.85, 0.9, 0, false);
+    add_voice(BUS_SFX, W_SINE, 436, 930, 0.7, 0.08, 0.3, 0.06, 0.85, 0.9, 0, false);
+}
+
 void
 lm_audio_perk_select(void)
 {

@@ -6,7 +6,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-enum { HELP_BASICS, HELP_ITEMS, HELP_FOES, HELP_HAZARDS, HELP_WATER, HELP_ICE, HELP_CHESTS, HELP_SHOP, HELP_PAGES };
+enum { HELP_BASICS, HELP_ITEMS, HELP_FOES, HELP_HAZARDS, HELP_WATER, HELP_ICE, HELP_WIND, HELP_CHESTS, HELP_SHOP, HELP_PAGES };
 
 struct help_row {
     int icon; /* enum lm_icon, or HELP_WARE(shop item) */
@@ -73,6 +73,16 @@ static struct help_row const help_ice[] = {
     {ICON_VALVE, "Boiler Valve", "Thaws the cavern: walls of ice vanish, but so do the melting ledges and frozen water.", 0xff9f43},
 };
 
+static struct help_row const help_wind[] = {
+    {ICON_GUST, "Gusts", "A whistle, then it blows. It carries jumps a long way, or stops them short.", 0xe8fbff},
+    {ICON_LIFT, "Shelter", "Get just downwind of a wall and the gust cannot reach you.", C_AMBER},
+    {ICON_UPDRAFT, "Updraught", "Rising air carries you up and catches a fall. Some only run in a gust.", 0x7fe0c8},
+    {ICON_GULL, "Gull", "Flies its beat. A squawk means one swoop: step back or jump it.", C_CREAM},
+    {ICON_BARREL, "Runaway Barrel", "Rolls fast downwind and slowly back. Jump it.", 0xff9f43},
+    {ICON_VANE, "Weathercock", "Touch it and the wind turns round.", C_AMBER},
+    {HELP_WARE(SHOP_LEAD_WEIGHTS), "Lead Weights", "From the shop. No gust moves you while you stand.", 0xb6bccb},
+};
+
 static struct help_row const help_chests[] = {
     {ICON_CHEST, "The Good Stuff", "A shield, tea, a power to carry or treasure. Very rarely a life or Continue.", C_GREEN},
     {ICON_CHEST, "Lead Boots", "You move at a crawl for 12 seconds.", 0xb45cff},
@@ -101,6 +111,7 @@ static struct { char const *tab, *title; struct help_row const *rows; int n; } c
     [HELP_HAZARDS] = {"Hazards", "Hazards and Handy Things", HELP_PAGE(help_hazards)},
     [HELP_WATER] = {"Water", "The Flooded Hollow", HELP_PAGE(help_water)},
     [HELP_ICE] = {"Ice", "The Frost Vault", HELP_PAGE(help_ice)},
+    [HELP_WIND] = {"Wind", "The Howling Heights", HELP_PAGE(help_wind)},
     [HELP_CHESTS] = {"Chests", "Chests: Think Twice", HELP_PAGE(help_chests)},
     [HELP_SHOP] = {"Shop", "Old Barnaby's Shop (every 5th cavern)", HELP_PAGE(help_shop)},
 };
@@ -138,7 +149,7 @@ draw_help(struct app *a, struct vkr *r)
     ui_spectrum_rule(r, 660, 118, 600, 5, 0.9f);
 
     /* page tabs */
-    float const tw = 210, gap = 12, tx = 960 - (HELP_PAGES * tw + (HELP_PAGES - 1) * gap) / 2;
+    float const tw = 190, gap = 10, tx = 960 - (HELP_PAGES * tw + (HELP_PAGES - 1) * gap) / 2;
     for (int i = 0; i < HELP_PAGES; i++) {
         float x = tx + i * (tw + gap);
         vkr_rrect(r, x, 144, tw, 52, 12, i == page ? HEX(C_AMBER) : HEXA(C_PANEL, 0.92));

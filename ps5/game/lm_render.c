@@ -235,6 +235,52 @@ draw_frost_scenery(struct wc const *c, struct lm_cavern const *cv, double time)
 /* The centrepiece: a little miner and a rubber-keyed computer with four stripes, shut in a block of ice on a plinth
    marked Furry5ZX. */
 static void
+draw_clouds(struct wc const *c, struct lm_cavern const *cv, double time)
+{
+    int dir = cv->wind.on ? cv->wind.dir : 1;
+    for (int i = 0; i < 7; i++) {
+        double k = lm_fmod(i * 167 + time * (8 + i % 3 * 5), CANVAS_W - 60);
+        double x = 30 + (dir > 0 ? k : CANVAS_W - 60 - k), y = 60 + (i * 73) % 340;
+        double s = 14 + i % 3 * 6;
+        uint32_t col = RGBA(0xdfe6ff, 0.05);
+        disc(c, x, y, s, col);
+        disc(c, x + s, y + 4, s * 0.8, col);
+        disc(c, x - s, y + 5, s * 0.7, col);
+    }
+}
+
+/* A line of smalls, and a weathercock in the colours of a certain sister emulator. */
+static void
+draw_washing(struct wc const *c, struct lm_cavern const *cv, double time)
+{
+    double x = cv->shrine.x, y = cv->shrine.y;
+    ln(c, x - 150, y, x + 150, y + 4, 1.4, RGBA(0xe8fbff, 0.45));
+    static uint32_t const cloth[5] = {0xd70000, 0xd7d700, 0x00d700, 0x00d7d7, 0xd7d7d7};
+    for (int i = 0; i < 5; i++) {
+        double px = x - 120 + i * 55, lift = lm_sin(time * 3 + i) * 5 + 8 * cv->wind.dir;
+        double py = y + 1 + i * 0.6;
+        poly(c, (double const[]){px, py, px + 20, py, px + 20 + lift, py + 22, px + lift, py + 22}, 4, RGBA(cloth[i], 0.55));
+    }
+    fr(c, x + 168, y - 30, 3, 34, RGBA(0xc9ced9, 0.7));
+    static uint32_t const gba[4] = {0x6d4ad8, 0x3f7fe0, 0x2fc4b0, 0xe06a9c};
+    for (int i = 0; i < 4; i++)
+        fr(c, x + 156 + i * 7, y - 38, 7, 9, RGBA(gba[i], 0.8));
+}
+
+static void
+draw_balloon(struct wc const *c, struct lm_cavern const *cv, double time)
+{
+    double x = cv->shrine.x, y = cv->shrine.y; /* the middle of the balloon */
+    static uint32_t const stripe[5] = {0xd23a4e, 0xf6b93b, 0xd23a4e, 0xf6b93b, 0xd23a4e};
+    for (int i = 0; i < 5; i++)
+        fr(c, x - 110 + i * 44, y - 80, 44, 160, RGBA(stripe[i], 0.55));
+    fr(c, x - 75, y - 108, 150, 26, RGBA(0xd23a4e, 0.6));
+    fr(c, x - 75, y + 82, 150, 26, RGBA(0xd23a4e, 0.6));
+    for (int i = -1; i <= 1; i += 2)
+        ln(c, x + i * 70, y + 106, x + i * 55, y + 180 + lm_sin(time * 2) * 2, 2, RGBA(0xd9c08a, 0.6));
+}
+
+static void
 draw_shrine(struct wc const *c, struct lm_cavern const *cv, double time)
 {
     double x = cv->shrine.x, y = cv->shrine.y;
@@ -493,6 +539,12 @@ draw_tiles(struct wc const *c, struct lm_game const *g, double time, bool slow)
                 }
                 double rise = lm_fmod(time * 9 + col * 11, 18);
                 fr(c, x + 6 + (col * 7) % 17, y + TILE_SIZE - rise, 3, 3, RGBA(0xdff8ff, 0.55 * (1 - rise / 18)));
+            } else if (tile == T_PIT && cv->biome == BIOME_HEIGHTS) {
+                /* nothing there: open sky, a long way down, with cloud going by */
+                fr(c, x, y, TILE_SIZE, TILE_SIZE, RGBA(0x05060f, 0.75));
+                double drift = lm_sin(time * 0.8 + col * 0.7) * 4;
+                disc(c, x + 8 + drift, y + 27, 8, RGBA(0xdfe6ff, 0.10));
+                disc(c, x + 22 + drift, y + 25, 6, RGBA(0xdfe6ff, 0.08));
             } else if (tile == T_PIT) {
                 /* a glowing pool far below, in the cavern's accent colour */
                 double wave = lm_sin(time * 2.6 + col * 0.9) * 2.5;
@@ -674,11 +726,28 @@ draw_chest(struct wc const *c, double x, double y, bool open, double time)
 }
 
 static void
+draw_vane(struct wc const *c, double x, double base, int dir)
+{
+    x = lm_round(x);
+    double y = lm_round(base);
+    fr(c, x - 1.5, y - 14, 3, 29, RGB(0xc9ced9));
+    fr(c, x - 6, y + 12, 12, 3, RGB(0x8b5e34));
+    tri(c, x + dir * 14, y - 12, x + dir * 4, y - 18, x + dir * 4, y - 6, RGB(0xff9f43));
+    fr(c, x - 13, y - 13, 26, 3, RGB(0xff9f43));
+    tri(c, x - dir * 8, y - 12, x - dir * 15, y - 19, x - dir * 15, y - 5, RGB(0xffc47a));
+}
+
+static void
 draw_collectable(struct wc const *c, struct lm_collectable const *it, double time)
 {
     double bob = lm_sin(time * 3.8 + it->phase) * 3.5;
     double x = lm_round(it->x), y = lm_round(it->y + bob);
 
+    if (it->kind == COL_VANE) {
+        draw_vane(c, it->x, it->base_y, 1);
+        glow(c, x, lm_round(it->base_y) - 12, 18, RGBA(0xff9f43, 0.25 + 0.1 * lm_sin(time * 5)), 0.3);
+        return;
+    }
     if (it->kind == COL_PLUG) { /* a great red bung on a chain, begging to be pulled */
         double py = lm_round(it->base_y), tug = lm_sin(time * 3) * 1.2;
         for (int k = 0; k < 5; k++)
@@ -783,6 +852,33 @@ draw_enemy(struct wc const *c, struct lm_enemy const *e, double time, bool slow)
         if (tele) {
             fr(c, dx + w / 2 - 1, y - 12, 3, 7, RGB(0xffe347));
             fr(c, dx + w / 2 - 1, y - 3, 3, 2, RGB(0xffe347));
+        }
+        break;
+    }
+    case EN_GULL: {
+        double x = lm_round(e->s.x), y = lm_round(e->s.y), d = e->s.direction >= 0 ? 1 : -1, mx = x + e->width * 0.5;
+        double flap = e->is_charging ? -5 : lm_sin(time * (e->telegraph > 0 ? 22 : 8) + e->s.phase) * 6;
+        tri(c, mx - 4, y + 9, mx + 4, y + 9, mx - 15, y + 5 - flap, RGB(0xc9d3e6));
+        tri(c, mx - 4, y + 9, mx + 4, y + 9, mx + 15, y + 5 - flap, RGB(0xc9d3e6));
+        disc(c, mx, y + 10, 7, RGB(0xffffff));
+        disc(c, mx + d * 6, y + 6, 4.5, RGB(0xffffff));
+        tri(c, mx + d * 9, y + 4, mx + d * 9, y + 9, mx + d * 16, y + 8, RGB(0xf6b93b));
+        fr(c, mx + d * 6 - 1, y + 4, 2, 2, RGB(0x1a1420));
+        if (e->telegraph > 0 && (int)(time * 10) % 2) { /* the squawk */
+            fr(c, mx - 2, y - 14, 4, 8, RGB(0xffe347));
+            fr(c, mx - 2, y - 4, 4, 3, RGB(0xffe347));
+        }
+        break;
+    }
+    case EN_BARREL: {
+        double mx = lm_round(e->s.x) + e->width * 0.5, my = lm_round(e->s.y) + e->height * 0.5;
+        double turn = e->s.x / 11.0;
+        disc(c, mx, my, 11, RGB(0x6d4326));
+        disc(c, mx, my, 9, RGB(0xb0723c));
+        ring(c, mx, my, 5, 1.6, RGB(0x4a2e1a));
+        for (int k = 0; k < 2; k++) {
+            double a = turn + k * 1.571;
+            ln(c, mx - lm_cos(a) * 9, my - lm_sin(a) * 9, mx + lm_cos(a) * 9, my + lm_sin(a) * 9, 1.6, RGB(0x4a2e1a));
         }
         break;
     }
@@ -1276,6 +1372,39 @@ draw_water(struct wc const *c, struct lm_game const *g, double time)
     }
 }
 
+/* -------------------------------------------------------------------- wind */
+
+static void
+draw_wind(struct wc const *c, struct lm_game const *g, double time)
+{
+    struct lm_cavern const *cv = &g->cavern;
+    for (int i = 0; i < cv->n_updrafts; i++) {
+        struct lm_updraft const *u = &cv->updrafts[i];
+        bool live = !u->gusting || g->wind_phase == WIND_BLOW;
+        double w = u->x1 - u->x0, h = u->y1 - u->y0;
+        fr(c, u->x0, u->y0, w, h, RGBA(0x6fe0c0, live ? 0.10 : 0.035));
+        for (int k = 0; k < (int)(w * h / 2600); k++) {
+            double x = u->x0 + 5 + (k * 37) % (int)(w - 14);
+            double y = u->y1 - 6 - lm_fmod(k * 53 + time * (live ? 120 : 14), h - 10);
+            ln(c, x, y + 5, x + 4, y, 2, RGBA(0xbff8e4, live ? 0.7 : 0.25));
+            ln(c, x + 4, y, x + 8, y + 5, 2, RGBA(0xbff8e4, live ? 0.7 : 0.25));
+        }
+    }
+    if (!cv->wind.on || g->wind_phase == WIND_CALM)
+        return;
+    /* streaks only where the wind reaches, so the shelter can be seen */
+    bool blow = g->wind_phase == WIND_BLOW;
+    double span = CANVAS_W - TILE_SIZE * 2 - 30;
+    for (int i = 0; i < (blow ? 90 : 26); i++) {
+        double k = lm_fmod(i * 131 + time * (blow ? 360 + i % 5 * 40 : 90), span);
+        double x = TILE_SIZE + (cv->wind.dir > 0 ? k : span - k);
+        double y = TILE_SIZE + 6 + (i * 97) % (CANVAS_H - TILE_SIZE * 2 - 12);
+        if (lm_sheltered(g, x + 12, y) || cv->tiles[(int)(y / TILE_SIZE)][(int)((x + 12) / TILE_SIZE)] == T_SOLID)
+            continue;
+        fr(c, x, y, blow ? 24 : 10, 2, RGBA(0xe8fbff, blow ? 0.32 : 0.18));
+    }
+}
+
 /* ---------------------------------------------------------------- lighting */
 
 static void
@@ -1420,6 +1549,26 @@ lm_draw_icon(struct vkr *r, int icon, float x, float y, float scale, double time
         e.s.x = -e.width / 2;
         e.s.y = -e.height / 2 + (icon == ICON_ICICLE ? 0 : 2);
         draw_enemy(&c, &e, time, false);
+    } else if (icon == ICON_GULL || icon == ICON_BARREL) {
+        struct lm_enemy e = {0};
+        e.s.kind = icon == ICON_GULL ? EN_GULL : EN_BARREL;
+        e.s.direction = 1;
+        e.width = icon == ICON_GULL ? 26 : 22;
+        e.height = icon == ICON_GULL ? 18 : 22;
+        e.s.x = -e.width / 2;
+        e.s.y = -e.height / 2;
+        draw_enemy(&c, &e, time, false);
+    } else if (icon == ICON_VANE) {
+        draw_vane(&c, 0, 2, 1);
+    } else if (icon == ICON_GUST) {
+        for (int i = 0; i < 4; i++)
+            fr(&c, -20 + lm_fmod(time * 30 + i * 17, 24), -14 + i * 9, 18, 2, RGB(0xe8fbff));
+    } else if (icon == ICON_UPDRAFT) {
+        for (int i = 0; i < 3; i++) {
+            double y = 14 - lm_fmod(time * 26 + i * 12, 34);
+            ln(&c, -8, y + 6, 0, y, 2.4, RGB(0xbff8e4));
+            ln(&c, 0, y, 8, y + 6, 2.4, RGB(0xbff8e4));
+        }
     } else if (icon == ICON_VALVE) {
         struct lm_collectable it = {0};
         it.kind = COL_VALVE;
@@ -1550,12 +1699,19 @@ lm_draw_world(struct vkr *r, struct lm_game const *g, struct lm_world_opts const
     draw_background(&c, cv, time);
     if (cv->biome == BIOME_FROST_LANTERN)
         draw_frost_scenery(&c, cv, time);
-    if (cv->shrine.on)
+    if (cv->biome == BIOME_HEIGHTS)
+        draw_clouds(&c, cv, time);
+    if (cv->shrine.on && cv->shrine.kind == 0)
         draw_shrine(&c, cv, time);
+    else if (cv->shrine.on && cv->shrine.kind == 1)
+        draw_washing(&c, cv, time);
     draw_ambient_lanterns(&c, cv, time);
     if (slow)
         fr(&c, 0, 0, CANVAS_W, CANVAS_H, RGBA(0x22e4f5, 0.05));
     draw_tiles(&c, g, time, slow);
+    if (cv->shrine.on && cv->shrine.kind == 2)
+        draw_balloon(&c, cv, time);
+    draw_wind(&c, g, time);
     draw_ladders(&c, cv);
     draw_movers(&c, g, time);
     draw_icy_decks(&c, g);
@@ -1566,6 +1722,8 @@ lm_draw_world(struct vkr *r, struct lm_game const *g, struct lm_world_opts const
             draw_collectable(&c, it, time);
         else if (it->kind == COL_CHEST)
             draw_chest(&c, lm_round(it->x), lm_round(it->base_y), true, time);
+        else if (it->kind == COL_VANE)
+            draw_vane(&c, it->x, it->base_y, cv->wind.dir);
     }
     for (int i = 0; i < g->n_enemies; i++) {
         draw_enemy(&c, &g->enemies[i], time, slow);

@@ -401,6 +401,10 @@ ui_item_icon(struct vkr *r, int item, float cx, float cy, float s, uint32_t col)
         vkr_tri(r, cx + s * 0.18f, cy - s * 0.46f, cx + s * 0.62f, cy - s * 0.30f, cx + s * 0.22f, cy - s * 0.06f, HEX(col));
         vkr_circle(r, cx, cy, s * 0.13f, HEX(0xffe347));
         break;
+    case SHOP_LEAD_WEIGHTS: /* a lump with a handle */
+        vkr_ring(r, cx - 5 * u, cy - 11 * u, 10 * u, 9 * u, 4 * u, 2.4f * u, c);
+        vkr_poly(r, (float[]){cx - 6 * u, cy - 4 * u, cx + 6 * u, cy - 4 * u, cx + 10 * u, cy + 10 * u, cx - 10 * u, cy + 10 * u}, 4, c);
+        break;
     case SHOP_GRIP_BOOTS: /* a boot on spikes */
         vkr_rrect(r, cx - 7 * u, cy - 11 * u, 9 * u, 15 * u, 2 * u, c);
         vkr_rrect(r, cx - 7 * u, cy - 3 * u, 18 * u, 8 * u, 3 * u, c);

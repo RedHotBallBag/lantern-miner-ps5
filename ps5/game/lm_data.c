@@ -29,6 +29,10 @@ struct lm_biome const lm_biomes[BIOME_COUNT] = {
         "Frost-Lantern Vault", 0x111622, 0x1b2639, 0x344761, 0x5d7ba1, 0x1e2a3c, 0x9c7858, 0x624a38, 0xf5a623, 0x22e4f5, 0xb5f3ff,
         {"The Cold", "Winter Tea", "Icicle", "Silver Frost", "Hearth-Frost"},
         {"Room", "Store", "Archway", "Ledge", "Gallery"}},
+    [BIOME_HEIGHTS] = {
+        "Howling Heights", 0x1c2545, 0x45406e, 0x55506e, 0x8b86ab, 0x27243a, 0xb08457, 0x6d4d37, 0xf6b93b, 0x7fe0c8, 0xe8fbff,
+        {"The Windy", "Breezy", "Draughty", "Gusty", "Airy"},
+        {"Ledge", "Turret", "Gantry", "Belfry", "Steps"}},
     [BIOME_FLOODED] = {
         "Flooded Hollow", 0x0a131d, 0x0f2a33, 0x28414c, 0x4d7d86, 0x16272f, 0x93754c, 0x54402b, 0xf6b93b, 0x25c4ea, 0xaee9ff,
         {"The Damp", "Soggy", "Brimming", "Leaky", "Overflow"},
@@ -52,6 +56,7 @@ struct lm_perk_def const lm_perks[PERK_COUNT] = {
     [PERK_EXTRA_HEARTH] = {"Heart of the Hearth", "+1 Hearth", "Gain +1 max Heart and restore all Hearts to full warmth.", 0xf43fa5, 1},
     [PERK_CHRONOMETER] = {"Master Chronometer", "Chronometer", "Permanently slows all cavern guardians & sparks by 20%.", 0x22e4f5, 1},
     [PERK_GRIP_BOOTS] = {"Grip Boots", "Grip", "No more sliding about on the ice.", 0x9eeaff, 1},
+    [PERK_LEAD_WEIGHTS] = {"Lead Weights", "Weights", "No gust moves you while you are standing.", 0xb6bccb, 1},
 };
 
 struct lm_shop_def const lm_shop[SHOP_COUNT] = {
@@ -69,6 +74,7 @@ struct lm_shop_def const lm_shop[SHOP_COUNT] = {
     [SHOP_TEA_THERMOS] = {"Tea Thermos", "Tea", "A flask that drinks itself when your Air runs out: +38% Air and +150 points.", 600, TIER_POWER, 0xff9f43, 3, -1},
     [SHOP_STARLIGHT_MAGNET] = {"Starlight Magnet", "Magnet", "Press Triangle: pulls nearby keys and relics in for 10s. One use.", 500, TIER_POWER, 0xffe347, 1, -1},
     [SHOP_GRIP_BOOTS] = {"Grip Boots", "Grip", "Hobnails for the Frost Vault. No more sliding on ice, for the whole run.", 1800, TIER_GEAR, 0x9eeaff, 1, PERK_GRIP_BOOTS},
+    [SHOP_LEAD_WEIGHTS] = {"Lead Weights", "Weights", "Stand firm in any gust. Jumps are still carried. Lasts the whole run.", 1800, TIER_GEAR, 0xb6bccb, 1, PERK_LEAD_WEIGHTS},
     [SHOP_EXTRA_LIFE] = {"Spare Lantern", "+1 Life", "A luxury. Adds a life, and the next one costs 4,000 more. No discounts.", 4000, TIER_SUPPLY, 0xf43fa5, 0, -1},
     [SHOP_CONTINUE] = {"Continue Lantern", "Continue", "Out of lives? Carry on from the start of this world with 5 fresh ones. Hold up to 3.", 6000, TIER_SPECIAL, 0x2ce87d, 3, -1},
     [SHOP_CLOCKWORK_SLOW] = {"Clockwork Slow", "Slow", "Press Circle: guardians and conveyors run slower for 12s. One use.", 700, TIER_POWER, 0x22e4f5, 1, -1},

@@ -18,8 +18,8 @@
 #define GRID_ROWS 18
 #define CANVAS_W (GRID_COLS * TILE_SIZE) /* 960 */
 #define CANVAS_H (GRID_ROWS * TILE_SIZE) /* 540 */
-#define LM_VERSION "0.11.0"  /* shown on the loading splash and the title screen */
-#define LM_BUILD 26
+#define LM_VERSION "0.12.0"  /* shown on the loading splash and the title screen */
+#define LM_BUILD 27
 #define LM_TEST_MENU 0       /* Cavern Select on the title menu, for testing. Set to 0 before a release */
 #define START_LIVES 5
 #define MAX_CONTINUES 3
@@ -94,16 +94,30 @@
 #define ICICLE_WARNING 0.55
 #define ICICLE_REGROW 3.0
 
+/* Howling Heights */
+#define WIND_SPEED 90.0       /* how hard a gust pushes, pixels a second */
+#define WIND_WARNING 1.0
+#define WIND_FIRST 3.0        /* seconds from the cavern appearing to the first gust */
+#define WIND_SHELTER 4        /* tiles downwind of a wall that stay calm */
+#define UPDRAFT_SPEED 170.0   /* how fast rising air carries the miner */
+#define UPDRAFT_ACCEL 2600.0
+#define LM_MAX_UPDRAFTS 4
+#define GULL_WARNING 0.7
+#define GULL_REST 4.0         /* seconds of level flying between swoops */
+#define GULL_SWOOP 1.3        /* seconds from leaving its height to getting back to it */
+#define BARREL_DOWNWIND 1.8   /* times its rolling speed in a gust */
+#define BARREL_UPWIND 0.5
+
 enum lm_tile { T_EMPTY, T_SOLID, T_ONE_WAY, T_CONVEYOR_LEFT, T_CONVEYOR_RIGHT, T_CRUMBLE, T_BRAMBLE, T_PIT, T_ICICLE,
     T_ICE, T_MELT, T_THIN, T_ICEWALL }; /* ice floor, melting ledge, frozen water, a wall of ice */
 
-enum lm_biome_id { BIOME_TIMBER_HEARTH, BIOME_AMETHYST_GROTTO, BIOME_CLOCKWORK_CELLAR, BIOME_GLOW_MOSS, BIOME_FROST_LANTERN, BIOME_FLOODED, BIOME_COUNT };
+enum lm_biome_id { BIOME_TIMBER_HEARTH, BIOME_AMETHYST_GROTTO, BIOME_CLOCKWORK_CELLAR, BIOME_GLOW_MOSS, BIOME_FROST_LANTERN, BIOME_FLOODED, BIOME_HEIGHTS, BIOME_COUNT };
 
 enum lm_powerup { PU_SPRING_BOOTS, PU_LANTERN_SHIELD, PU_TEA_THERMOS, PU_STARLIGHT_MAGNET, PU_CLOCKWORK_SLOW, PU_COUNT };
 
 enum lm_perk {
     PERK_FEATHERSTEP, PERK_EXTRA_HEARTH, PERK_BRASS_LANTERN, PERK_CONVEYOR_CLEATS, PERK_GEM_RESONANCE,
-    PERK_CRUMBLE_LIGHTFOOT, PERK_CHRONOMETER, PERK_GRIP_BOOTS, PERK_COUNT
+    PERK_CRUMBLE_LIGHTFOOT, PERK_CHRONOMETER, PERK_GRIP_BOOTS, PERK_LEAD_WEIGHTS, PERK_COUNT
 };
 
 /* shop items, in catalogue order; most of the early ones carry a perk */
@@ -112,12 +126,12 @@ enum lm_shop_item {
     SHOP_GEM_RESONANCE, SHOP_FEATHERSTEP, SHOP_EXTRA_HEARTH, SHOP_CHRONOMETER,
     /* Lantern Powers. Order matches enum lm_powerup. */
     SHOP_SPRING_BOOTS, SHOP_LANTERN_SHIELD, SHOP_TEA_THERMOS, SHOP_STARLIGHT_MAGNET, SHOP_CLOCKWORK_SLOW,
-    SHOP_EXTRA_LIFE, SHOP_CONTINUE, SHOP_GRIP_BOOTS,
+    SHOP_EXTRA_LIFE, SHOP_CONTINUE, SHOP_GRIP_BOOTS, SHOP_LEAD_WEIGHTS,
     SHOP_COUNT
 };
 enum lm_shop_tier { TIER_SUPPLY, TIER_GEAR, TIER_MASTERWORK, TIER_POWER, TIER_SPECIAL };
 
-enum lm_enemy_kind { EN_BEETLE, EN_BOUNCER, EN_GLOW_BAT, EN_PISTON, EN_WISP, EN_CHARGER, EN_SPITTER, EN_STALKER, EN_SPIDER, EN_FISH, EN_PENGUIN, EN_SNOWMAN, EN_ICICLE, EN_OSTRICH };
+enum lm_enemy_kind { EN_BEETLE, EN_BOUNCER, EN_GLOW_BAT, EN_PISTON, EN_WISP, EN_CHARGER, EN_SPITTER, EN_STALKER, EN_SPIDER, EN_FISH, EN_PENGUIN, EN_SNOWMAN, EN_ICICLE, EN_OSTRICH, EN_GULL, EN_BARREL, EN_EUGENE };
 
 enum lm_music { MUSIC_NONE, MUSIC_TITLE, MUSIC_CAVERN, MUSIC_CAMPFIRE };
 
@@ -147,7 +161,7 @@ extern struct lm_shop_def const lm_shop[SHOP_COUNT];
 
 /* ----------------------------------------------------------------- cavern */
 
-enum lm_collect_kind { COL_KEY, COL_RELIC, COL_CHEST, COL_AIR, COL_PLUG, COL_VALVE }; /* a plug keeps the row it drains to in `powerup` */
+enum lm_collect_kind { COL_KEY, COL_RELIC, COL_CHEST, COL_AIR, COL_PLUG, COL_VALVE, COL_VANE }; /* a plug keeps the row it drains to in `powerup` */
 /* what a chest holds: one of enum lm_powerup, or one of these */
 enum { CHEST_JACKPOT = PU_COUNT, CHEST_LIFE, CHEST_CONTINUE,
        CHEST_LEAD, CHEST_MUDDLE, CHEST_LEAK, CHEST_GHOUL, /* the nasty ones */
@@ -192,6 +206,13 @@ struct lm_tide { bool on; double low_y, high_y, low_secs, high_secs; };
 enum lm_tide_phase { TIDE_LOW, TIDE_WARN, TIDE_RISING, TIDE_HIGH, TIDE_FALLING };
 double lm_tide_at(struct lm_tide const *t, double clock, int *phase); /* surface height at that moment */
 
+/* Gusts: calm, a warning, then a blow to the left or right, on the same clock every try. */
+struct lm_wind { bool on; int dir; double calm_secs, blow_secs; };
+enum lm_wind_phase { WIND_CALM, WIND_WARN, WIND_BLOW };
+double lm_wind_at(struct lm_wind const *w, double clock, int *phase); /* push in pixels a second, signed */
+/* a column of rising air; `gusting` ones only run while the wind blows */
+struct lm_updraft { double x0, y0, x1, y1; bool gusting; };
+
 struct lm_cavern {
     int depth;
     int biome;
@@ -212,7 +233,10 @@ struct lm_cavern {
     struct lm_mover movers[LM_MAX_MOVERS]; /* starting positions; the live copy moves in struct lm_game */
     int n_movers;
     struct lm_tide tide;
-    struct { bool on; double x, y; } shrine; /* a frozen monument behind everything: middle of its foot */
+    struct lm_wind wind;
+    struct lm_updraft updrafts[LM_MAX_UPDRAFTS];
+    int n_updrafts;
+    struct { bool on; int kind; double x, y; } shrine; /* scenery: a monument, a washing line or a balloon */
 };
 
 void lm_generate_cavern(char const *seed, int depth, struct lm_cavern *out);
@@ -320,6 +344,8 @@ struct lm_game {
     double tide_clock, water_y;  /* time into the tide, and where the surface is now (off the bottom if dry) */
     double drain_y, drain_to;    /* pulled plugs hold the water at or below this */
     int tide_phase;
+    double wind_clock, wind_vx;  /* time into the gusts, and how hard it is blowing now */
+    int wind_phase;
     bool thawed;                 /* the boiler valve has been opened: no more ice */
     bool practice;               /* Cavern Select or a classic cavern: nothing is saved or scored */
     int classic;                 /* which classic cavern is being played, counting from 1; 0 in the campaign */
@@ -356,6 +382,8 @@ void lm_set_records(struct lm_game *g, int high_score, int best_depth);
 void lm_start_run(struct lm_game *g, char const *seed);
 void lm_start_practice(struct lm_game *g, int depth, bool stocked); /* straight to any cavern, for testing */
 void lm_start_classic(struct lm_game *g, int number); /* one of the classic caverns, counting from 1 */
+/* is this spot out of the wind, behind a wall? */
+bool lm_sheltered(struct lm_game const *g, double x, double y);
 void lm_reset_water(struct lm_game *g); /* tide, drain and rafts back to how a cavern starts */
 void lm_reset_foes(struct lm_game *g);  /* the same for everything that moves with intent */
 void lm_set_paused(struct lm_game *g, bool paused);
@@ -408,6 +436,7 @@ void lm_audio_freeze(void);
 void lm_audio_smash(void);
 void lm_audio_tinkle(void);
 void lm_audio_tide(void);
+void lm_audio_gust(void);
 void lm_audio_game_over(void);
 void lm_audio_ui_move(void);
 void lm_audio_ui_select(void);
@@ -427,7 +456,7 @@ enum lm_icon {
     ICON_CHARGER, ICON_BOUNCER, ICON_BAT, ICON_PISTON, ICON_WISP, ICON_SPITTER, ICON_STALKER, ICON_SPARK, ICON_SPIKES,
     ICON_POOL, ICON_CRUMBLE, ICON_CONVEYOR, ICON_LADDER, ICON_LIFT, ICON_FALL, ICON_SPIDER,
     ICON_TIDE, ICON_RAFT, ICON_PLUG, ICON_FISH,
-    ICON_ICE, ICON_ICICLE, ICON_MELT, ICON_THIN, ICON_VALVE, ICON_SNOWMAN, ICON_PENGUIN
+    ICON_ICE, ICON_ICICLE, ICON_MELT, ICON_THIN, ICON_VALVE, ICON_SNOWMAN, ICON_PENGUIN, ICON_GUST, ICON_UPDRAFT, ICON_GULL, ICON_BARREL, ICON_VANE
 };
 void lm_draw_icon(struct vkr *r, int icon, float x, float y, float scale, double time);
 

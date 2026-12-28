@@ -59,7 +59,7 @@ cl_reset(struct lm_game *g)
     memset(&g->cm, 0, sizeof(g->cm));
     g->cm.x = (int)(g->cavern.spawn.x / CLASSIC_PX) & ~7;
     g->cm.y = (int)((g->cavern.spawn.y + 26 - TILE_SIZE) / CLASSIC_PX) - CL_H;
-    g->cm.face = 1;
+    g->cm.face = g->cavern.spawn.x > CANVAS_W * 0.5 ? -1 : 1;
     p->width = CL_W * CLASSIC_PX;
     p->height = CL_H * CLASSIC_PX;
     p->grounded = true;
@@ -204,6 +204,14 @@ cl_guardians(struct lm_game *g)
         struct lm_enemy *e = &g->enemies[i];
         struct lm_enemy_spawn *s = &e->s;
         e->telegraph = 0;
+        if (s->kind == EN_EUGENE) { /* up and down, until the keys are gone and he sits by the door */
+            if (g->portal_unlocked)
+                s->direction = 1;
+            else if ((s->direction > 0 && s->y >= s->max_y - 0.1) || (s->direction < 0 && s->y <= s->min_y + 0.1))
+                s->direction = -s->direction;
+            s->y = lm_clamp(s->y + s->direction * CLASSIC_PX, s->min_y, s->max_y);
+            continue;
+        }
         if ((s->direction > 0 && s->x >= s->max_x - 0.1) || (s->direction < 0 && s->x <= s->min_x + 0.1)) {
             s->direction = -s->direction;
             e->telegraph = CLASSIC_TICK;

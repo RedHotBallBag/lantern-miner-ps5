@@ -167,9 +167,51 @@ lm_tide_at(struct lm_tide const *t, double clock, int *phase)
     return y;
 }
 
+/* ---------------------------------------------------------------------- wind */
+
+double
+lm_wind_at(struct lm_wind const *w, double clock, int *phase)
+{
+    int at = WIND_CALM;
+    double push = 0;
+    if (w->on) {
+        double k = lm_fmod(clock, w->calm_secs + WIND_WARNING + w->blow_secs);
+        if (k >= w->calm_secs + WIND_WARNING) {
+            at = WIND_BLOW;
+            k -= w->calm_secs + WIND_WARNING;
+            /* a quarter of a second to get up and to die away */
+            push = w->dir * WIND_SPEED * lm_min(1, lm_min(k, w->blow_secs - k) * 4);
+        } else if (k >= w->calm_secs) {
+            at = WIND_WARN;
+        }
+    }
+    if (phase)
+        *phase = at;
+    return push;
+}
+
+static bool solid_tile(enum lm_tile t);
+
+bool
+lm_sheltered(struct lm_game const *g, double x, double y)
+{
+    int col = (int)lm_floor(x / TILE_SIZE), row = (int)lm_floor(y / TILE_SIZE), dir = g->cavern.wind.dir;
+    if (row < 0 || row >= GRID_ROWS)
+        return false;
+    for (int i = 1; i <= WIND_SHELTER; i++) {
+        int c = col - dir * i;
+        if (c > 0 && c < GRID_COLS - 1 && solid_tile(g->cavern.tiles[row][c])) /* the outer walls do not count */
+            return true;
+    }
+    return false;
+}
+
 void
 lm_reset_water(struct lm_game *g)
 {
+    struct lm_wind const *w = &g->cavern.wind;
+    g->wind_clock = w->on ? lm_max(0, w->calm_secs + WIND_WARNING - WIND_FIRST) : 0;
+    g->wind_vx = lm_wind_at(w, g->wind_clock, &g->wind_phase);
     struct lm_tide const *t = &g->cavern.tide;
     g->tide_clock = t->on ? lm_max(0, t->low_secs + TIDE_WARNING - TIDE_FIRST) : 0;
     g->drain_y = g->drain_to = 0;
@@ -229,7 +271,7 @@ lm_reset_foes(struct lm_game *g)
             e->height = 24;
         }
         if (g->classic) { /* the original's frame: twelve or ten pixels by sixteen, a beetle being squatter */
-            e->width = (sp->kind == EN_BEETLE ? 12 : 10) * CLASSIC_PX;
+            e->width = (sp->kind == EN_BEETLE ? 12 : sp->kind == EN_EUGENE ? 16 : 10) * CLASSIC_PX;
             e->height = (sp->kind == EN_BEETLE ? 11 : 16) * CLASSIC_PX;
             e->s.y = sp->y + 16 * CLASSIC_PX - e->height;
         }
@@ -238,6 +280,11 @@ lm_reset_foes(struct lm_game *g)
         e->anchor_y = sp->y;
         if (sp->kind == EN_SNOWMAN)
             e->cooldown = 1.5 + lm_fmod(sp->phase, 1.2);
+        if (sp->kind == EN_GULL) {
+            e->width = 26;
+            e->height = 18;
+            e->cooldown = 1.5 + lm_fmod(sp->phase, 1.6);
+        }
         if (sp->kind == EN_FISH) {
             e->s.y = NO_WATER; /* out of sight until it leaps */
             e->timer = 1.4 + lm_fmod(sp->phase, 2.0);
@@ -516,6 +563,8 @@ lm_shop_unlock_at(int item)
         return 3;
     case SHOP_CLOCKWORK_SLOW: case SHOP_EXTRA_HEARTH: case SHOP_CHRONOMETER: case SHOP_GRIP_BOOTS:
         return 4;
+    case SHOP_LEAD_WEIGHTS:
+        return 6;
     default:
         return 1;
     }
@@ -884,7 +933,8 @@ check_pit(struct lm_game *g, struct lm_player *p)
         return true; /* already on the way out */
     double vx = p->vx;
     bool sunk = p->rider >= 0 && g->movers[p->rider].raft;
-    spawn_float(g, cx, p->y - 28, sunk ? "RAFT SANK!" : "SPLASH!", 0x22e4f5);
+    bool sky = g->cavern.biome == BIOME_HEIGHTS; /* up there a pit is a long way down, not water */
+    spawn_float(g, cx, p->y - 28, sunk ? "RAFT SANK!" : sky ? "MIND THE DROP!" : "SPLASH!", sky ? 0xe8fbff : 0x22e4f5);
     spawn_burst(g, cx, p->y + p->height, 18, lm_biomes[g->cavern.biome].accent_spec, 170);
     lm_audio_splash();
     if (p->bouncing || p->invuln <= 0)
@@ -1212,7 +1262,19 @@ update_player(struct lm_game *g, double dt)
 
     p->vy = lm_min(MAX_FALL_SPEED, p->vy + GRAVITY * dt);
 
-    double total_vx = p->vx + conveyor_vx;
+    double px = p->x + p->width * 0.5, py = p->y + p->height * 0.5;
+    for (int i = 0; i < g->cavern.n_updrafts; i++) {
+        struct lm_updraft const *u = &g->cavern.updrafts[i];
+        if (px < u->x0 || px >= u->x1 || py < u->y0 || py >= u->y1 || (u->gusting && g->wind_phase != WIND_BLOW))
+            continue;
+        if (p->vy > -UPDRAFT_SPEED)
+            p->vy = lm_max(-UPDRAFT_SPEED, p->vy - UPDRAFT_ACCEL * dt);
+        p->fall_top = p->y; /* rising air catches a fall */
+    }
+
+    bool weighted = p->grounded && g->perks[PERK_LEAD_WEIGHTS] > 0;
+    double wind_vx = g->wind_vx != 0 && !weighted && !lm_sheltered(g, px, py) ? g->wind_vx : 0;
+    double total_vx = p->vx + conveyor_vx + wind_vx;
     p->x += total_vx * dt;
     resolve_horizontal(g, p, total_vx);
 
@@ -1415,6 +1477,57 @@ update_enemies(struct lm_game *g, double dt)
                     e->telegraph = PENGUIN_WARNING;
             }
             break;
+        case EN_GULL: { /* flies a beat; squawks at a miner ahead and below, swoops through once and carries on */
+            if (e->telegraph > 0) {
+                e->telegraph -= step_dt;
+                if (e->telegraph <= 0) {
+                    e->is_charging = true;
+                    e->timer = 0;
+                }
+                break;
+            }
+            if (e->is_charging) { /* one smooth arc: vx is how far it goes, vy how low */
+                e->timer += step_dt / GULL_SWOOP;
+                double u = lm_min(1, e->timer);
+                s->x = lm_clamp(e->anchor_x + e->vx * u, TILE_SIZE, CANVAS_W - TILE_SIZE - e->width);
+                s->y = e->anchor_y + (e->vy - e->anchor_y) * lm_sin(u * LM_PI);
+                if (u >= 1) {
+                    e->is_charging = false;
+                    e->cooldown = GULL_REST;
+                }
+                break;
+            }
+            double gwind = g->wind_vx * s->direction > 0 ? 1.6 : g->wind_vx != 0 ? 0.6 : 1;
+            s->x += s->direction * s->speed * gwind * step_dt;
+            if (s->x <= s->min_x)
+                s->direction = 1;
+            else if (s->x >= s->max_x)
+                s->direction = -1;
+            s->y = e->anchor_y;
+            double ahead = (pcx - (s->x + e->width * 0.5)) * s->direction, below = pcy - (s->y + 9);
+            if (e->cooldown > 0)
+                e->cooldown -= step_dt;
+            else if (ahead > 60 && ahead < 130 && below > 45 && below < 180) {
+                e->telegraph = GULL_WARNING;
+                e->anchor_x = s->x;
+                e->vx = s->direction * ahead * 2;
+                e->vy = pcy - e->height * 0.5;
+                lm_audio_spark();
+            }
+            break;
+        }
+        case EN_BARREL: { /* rolls its ledge, hard downwind and slowly back */
+            double wind = g->wind_vx == 0 ? 1 : g->wind_vx * s->direction > 0 ? BARREL_DOWNWIND : BARREL_UPWIND;
+            s->x += s->direction * s->speed * wind * step_dt;
+            if (s->x <= s->min_x) {
+                s->x = s->min_x;
+                s->direction = 1;
+            } else if (s->x >= s->max_x) {
+                s->x = s->max_x;
+                s->direction = -1;
+            }
+            break;
+        }
         case EN_SNOWMAN: {
             double mx = s->x + e->width * 0.5, my = s->y + 12;
             if (e->telegraph > 0) {
@@ -1921,6 +2034,13 @@ check_collectables(struct lm_game *g, double dt)
                 spawn_burst(g, item->x, item->y, 20, 0xff9f43, 150);
                 spawn_float(g, item->x, item->y - 14, "THE BIG THAW", 0xff9f43);
                 rumble(g, 0.7, 0.4);
+            } else if (item->kind == COL_VANE) {
+                g->cavern.wind.dir = -g->cavern.wind.dir;
+                g->shake_intensity = 5;
+                lm_audio_gust();
+                spawn_burst(g, item->x, item->y, 18, 0xff9f43, 150);
+                spawn_float(g, item->x, item->y - 14, "THE WIND TURNS", 0xff9f43);
+                rumble(g, 0.6, 0.35);
             } else if (item->kind == COL_CHEST) {
                 open_chest(g, item);
             }
@@ -2156,6 +2276,19 @@ update_water(struct lm_game *g, double dt)
     }
 }
 
+static void
+update_wind(struct lm_game *g, double dt)
+{
+    int was = g->wind_phase;
+    g->wind_clock += dt;
+    g->wind_vx = lm_wind_at(&g->cavern.wind, g->wind_clock, &g->wind_phase);
+    if (g->wind_phase == WIND_WARN && was != WIND_WARN) {
+        lm_audio_gust();
+        spawn_float(g, CANVAS_W * 0.5, 60, g->cavern.wind.dir > 0 ? "GUST >>>" : "<<< GUST", 0xe8fbff);
+        rumble(g, 0.2, 0.3);
+    }
+}
+
 #include "lm_classic_engine.inc"
 
 void
@@ -2247,6 +2380,7 @@ lm_step(struct lm_game *g, double dt)
     }
     update_crumbles(g, dt);
     update_water(g, dt);
+    update_wind(g, dt);
     update_movers(g, dt);
 #define STEP_ENDED() ((g->events & EV_GAME_OVER) || g->down || g->respawn_timer > 0)
     update_player(g, dt);
